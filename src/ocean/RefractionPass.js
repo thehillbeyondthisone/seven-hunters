@@ -2,6 +2,7 @@ import { RenderTarget } from '../engine/gpu/Texture.js';
 import { LAYERS, DEPTH_FORMAT } from '../engine/render/SceneRenderer.js';
 import { FrameUniforms, createViewUniforms, setFrameCamera } from '../engine/render/Frame.js';
 import { Box3, Matrix4, Vector3 } from '../engine/math/index.js';
+import { WaterGate } from './WaterGate.js';
 
 // Refraction source for the water: the scene below the water surface only, rendered right after the
 // opaque pass (same jittered camera, so the temporal resolve treats it like the scene) at a fraction
@@ -24,6 +25,10 @@ import { Box3, Matrix4, Vector3 } from '../engine/math/index.js';
 // GUARD: the extra view in NDC units (1 = half the screen) on each side; the target grows with it so
 // the pixel density stays the same. REFRACTION_GUARD: clip-space scale (sx, sy) and centre (cx, cy):
 // ndc_refraction = ( ndc_screen - c ) / s (WaterMaterial maps its lookups the same way).
+//
+// With no water in view (indoors, looking inland) nothing reads the image: WaterGate finds that out from
+// the opaque depth and lowers this pass' sea level far enough to clip all of it away. The pass still runs
+// and clears, so the image is never an old one.
 const CLIP_MARGIN = 0.4; // m above sea level (wave troughs and crests move the real surface around it)
 const GUARD = { left: 0.15, right: 0.15, bottom: 0.6, top: 0.0 };
 export const REFRACTION_GUARD = {
@@ -43,7 +48,8 @@ const _v = new Vector3();
 
 export class RefractionPass {
 
-	constructor( { meshRenderer, scene, camera, sceneRenderer, scale = 0.5 } ) {
+	// highestWater( seaLevel ): a height the water never reaches (WaterSurface.highest); null: always draw
+	constructor( { meshRenderer, scene, camera, sceneRenderer, scale = 0.5, highestWater = null } ) {
 
 		this.meshRenderer = meshRenderer;
 		this.scene = scene;
@@ -57,6 +63,8 @@ export class RefractionPass {
 		this._camera = Object.create( camera );
 		this._camera.projectionMatrix = new Matrix4();
 		this.block = createViewUniforms( 'refraction' );
+		this.highestWater = highestWater;
+		this.gate = highestWater && new WaterGate( { depth: () => sceneRenderer.opaqueCopy.depthTexture } );
 		this.target = new RenderTarget( 1, 1, { colors: [ 'rgba16float' ], depth: DEPTH_FORMAT, label: 'refraction' } );
 		this.texture = this.target.texture;
 		this.depthTexture = this.target.depthTexture;
@@ -151,6 +159,7 @@ export class RefractionPass {
 			jitterX: F.jitter.value.x / g.sx * w / 2, jitterY: F.jitter.value.y / g.sy * h / 2,
 			prevViewProj: _prevVP, prevCameraPos: F.prevCameraPos.value, block: this.block,
 		} );
+		if ( this.enabled && this.gate && this.gate.run( F, sr.width, sr.height, seaLevel, this.highestWater( seaLevel ) ) ) this.gate.apply( this.block );
 		this.meshRenderer.render( this.scene, {
 			label: 'refraction',
 			kind: 'color',

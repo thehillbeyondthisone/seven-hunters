@@ -1,6 +1,7 @@
 import { SeaWeather } from '../weather/SeaWeather.js';
 import { SEA_WEATHER } from '../weather/SeaWeatherState.js';
 import { HotspotDebug } from './HotspotDebug.js';
+import { AudioDebug, AUDIO_DEBUG_HTML } from './AudioDebug.js';
 import './debug.css';
 
 export class DebugMenu {
@@ -47,9 +48,11 @@ export class DebugMenu {
 		<details data-playground open><summary>Keeper’s Playground</summary><button type="button" data-grabber>Holster gravity grabber · F9</button><button type="button" data-props>Reset playground props · G</button><button type="button" data-play-yard>Return to station yard</button><p>Click / X grabs or places · Q drops · hold right click / C and release to throw · wheel sets distance · R rotates.</p></details>
 		<details data-disco open><summary>Lighthouse disco</summary><button type="button" data-disco-toggle>Start disco · J</button><button type="button" data-disco-view>Watch the light show</button><label class="sh-debug-row">Palette<select data-disco-setting="palette" aria-label="Disco palette"><option value="prism">Prism</option><option value="aurora">Aurora</option><option value="sunset">Sunset</option></select></label><label class="sh-debug-row">Tempo · BPM<input type="number" data-disco-setting="tempo" min="40" max="160" value="112" aria-label="Disco tempo"></label><label class="sh-debug-row">Brightness<input type="range" data-disco-setting="intensity" min="0" max="1" step="0.05" value="0.75" aria-label="Disco brightness"></label><label class="sh-debug-row">Mist<input type="range" data-disco-setting="mist" min="0" max="1" step="0.05" value="0.45" aria-label="Disco mist"></label><button type="button" data-disco-freeze>Freeze lights</button><button type="button" data-disco-music>Synth beat: Off</button><button type="button" data-disco-reduced>Gentle motion: Off</button><p>Colored lighthouse beams, a mirror ball and moving yard lights. Stop disco restores the previous time, mist and lamp. No strobe.</p></details>
 		<details><summary>Interaction hot zones</summary><button type="button" data-hotspots aria-pressed="false">Show hot zones: Off</button><button type="button" data-hotspots-inactive aria-pressed="false">Include inactive zones: Off</button><p>Shows target radius, reach, eligibility, selected target and designated standing areas. Close this menu to see live eligibility.</p></details>
-		<details><summary>Display & help</summary><button type="button" data-settings>Graphics settings · H</button><button type="button" data-help>Controls · F1</button><button type="button" data-ping>Replay waypoint ping</button><p>WASD walks · F flies · E doors · M sound. Backtick opens this panel; Esc closes it.</p></details>
+		<details><summary>Display & help</summary><label><input type="checkbox" data-hands> Show hands and arms</label><button type="button" data-settings>Graphics settings · H</button><button type="button" data-help>Controls · F1</button><button type="button" data-ping>Replay waypoint ping</button><p>WASD walks · F flies · E doors · M sound. Backtick opens this panel; Esc closes it.</p></details>
+		${ AUDIO_DEBUG_HTML }
 		<output data-status aria-live="polite"></output>`;
 		document.body.append( this.panel );
+		this.audioDebug = new AudioDebug( app, this.panel );
 		for ( const button of this.panel.querySelectorAll( '[data-cutscene]' ) ) button.onclick = () => {
 			this.close( false );
 			if ( ! app.story?.cutsceneReview.start( button.dataset.cutscene ) ) app.story?.toast( 'Finish the current action before replaying a cutscene.' );
@@ -136,6 +139,9 @@ export class DebugMenu {
 		this.panel.querySelector( '[data-dread-toggle]' ).onclick = () => { app.seaDread?.setEnabled( ! app.seaDread.model.enabled ); this.sync(); };
 		this.panel.querySelector( '[data-reduced]' ).onclick = () => { if ( app.seaDread ) app.seaDread.model.reduced = ! app.seaDread.model.reduced; this.sync(); };
 		this.panel.querySelector( '[data-lightning]' ).onclick = () => app.seaDread?.strike();
+		const hands = this.panel.querySelector( '[data-hands]' );
+		hands.checked = !! app.keeperHands?.enabled;
+		hands.onchange = () => { if ( app.keeperHands ) app.keeperHands.enabled = hands.checked; };
 		this.panel.querySelector( '[data-settings]' ).onclick = () => { if ( this.compact ) this.close( false ); app.ui.ui.togglePanel( true ); };
 		this.panel.querySelector( '[data-help]' ).onclick = () => { this.close( false ); app.ui.ui.toggleHelp( true ); };
 		window.addEventListener( 'keydown', e => {
@@ -179,6 +185,7 @@ export class DebugMenu {
 	}
 	sync() {
 		const a = this.app, w = a.seaWeather;
+		this.audioDebug.sync();
 		this.panel.querySelector( '[data-cutscenes]' ).hidden = ! a.story;
 		for ( const button of this.panel.querySelectorAll( '[data-cutscene]' ) ) button.disabled = ! a.story?.cutsceneReview.available;
 		for ( const [ selector, active, label ] of [ [ '[data-hotspots]', !! this.hotspots?.enabled, 'Show hot zones' ], [ '[data-hotspots-inactive]', !! this.hotspots?.showInactive, 'Include inactive zones' ] ] ) {

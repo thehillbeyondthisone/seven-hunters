@@ -1,5 +1,7 @@
 # Audio build (fishing sounds)
 
+Lighthouse machinery: from this directory run `node dl.mjs 698991:robindouglasjohnson 854140:Oldome`, then from the repository root run `node tools/audio/build-machinery.mjs [ffmpeg executable]`. This produces the two mono Opus loops and their CC0 provenance manifest. `node test/machinery-audio.mjs` measures real browser Web Audio output for direction, distance, door/hatch transmission, winding and stop/mute states.
+
 Rebuilds the fishing sounds in `public/audio/` from CC0 Freesound previews. Needs node and ffmpeg
 (libopus). Nothing is synthesised: every sound is a real recording (sources and licences in
 `public/audio/CREDITS.md`).
@@ -21,3 +23,5 @@ cp out/*.ogg ../../public/audio/         # then copy the entries of fishing-bank
 - The mixer (`src/audio/SoundScape.js`, `MIX`) turns target loudness into gains with those measurements.
 
 `raw/`, `work/` and `out/` are build scratch (not committed).
+
+To rebuild station Foley, run `node dl.mjs 717579:RyanKingArt 104018:RutgerMuller 104020:RutgerMuller 237390:squareal 118259:pwausc1 866354:BeaconStudio 368177:caculo 585477:keverlyhills` from this directory. From the repository root with ffmpeg on PATH, run `node tools/audio/build-station.mjs`. This verifies CC0, writes the mono Opus recordings and provenance, and prints the sprite offsets and measured loudness used in `src/audio/soundBank.js`.

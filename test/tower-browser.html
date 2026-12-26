@@ -10,7 +10,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10191d}can
 <div id="review"><p id="status">Loading the real station and renderer…</p><div id="controls" hidden>
 <button id="foot">Tower foot</button><button id="hatch">Lantern hatch</button><button id="use">Take the stairs</button>
 <button id="balcony">Balcony doorway</button><button id="clockwise">Walk clockwise</button><button id="counter">Walk anticlockwise</button>
-<p>WASD + mouse to explore. Use E at either stair entrance; walking into the lower entrance also starts ascent. Descending needs E so approaching the crank is safe. This local review writes no saves.</p>
+<p>WASD + mouse to explore. Use E at either stair entrance, then choose Go upstairs or Go downstairs. Stay here or Esc cancels. Walking into an entrance never starts travel. This local review writes no saves.</p>
 </div></div>
 <script type="module">
 import { App } from '../src/App.js';
@@ -44,13 +44,14 @@ document.getElementById('counter').onclick=()=>circuit(-1);
 let last=performance.now();
 function review(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
- for(const b of controls.querySelectorAll('button'))b.disabled=travel.active||!!route;
+ for(const b of controls.querySelectorAll('button'))b.disabled=travel.active||travel.confirming||!!route;
  if(route){
   route.elapsed+=dt;const q=route.points[route.i];
   if(Math.abs(p.position.y-T.deck)>.04||route.elapsed>25){app.input.reset();status.textContent='FAIL: route lost its floor or stopped progressing.';route=null;}
   else if(p.position.distanceTo(q)<.12){route.i++;if(route.i===route.points.length){app.input.reset();route=null;status.textContent='PASS: full balcony circuit and return through the gallery door.';}}
   else{face(q.clone().setY(T.deck+1.45));app.input.keys.add('KeyW');status.textContent=`Walking ${route.direction===1?'clockwise':'anticlockwise'} · waypoint ${route.i+1}/${route.points.length} · radius ${Math.hypot(p.position.x,p.position.z).toFixed(2)} m`;}
- }else if(travel.active)status.textContent='Taking the tower stair…';
+ }else if(travel.confirming)status.textContent='Choose whether to take the tower stair.';
+ else if(travel.active)status.textContent='Taking the tower stair…';
  else if(!status.textContent.startsWith('PASS')&&!status.textContent.startsWith('FAIL'))status.textContent=`${p.position.y>T.floor+1?'Lantern level':'Tower foot'} · ${p.prompt?.text||'Explore the tower'} · radius ${Math.hypot(p.position.x,p.position.z).toFixed(2)} m`;
  requestAnimationFrame(review);
 }

@@ -25,8 +25,12 @@ for ( const name of [ 'east', 'west' ] ) for ( const t of [ 8, 20, 35 ] ) {
   views[ `${ name }Steps${ t }` ] = { p: [ q[0], q[1] + 1.78, q[2] ], at: [ target[0], target[1] + 1.62, target[2] ], time: 13.78, fov: 70 };
 }
 
-const lod = new CDLOD( { gridSize: 40, leafSize: 8, levels: 9, rangeFactor: 2, stitchEdges: true, heightBounds: ( x, z, xx, zz ) => terrain.boundsFor( x, z, xx, zz ), center: { x: terrain.origin, z: terrain.origin, size: terrain.size } } );
+views.ridgeNormal = { p: [ 2.55, 99.83, 1.75 ], at: [ 164, 44.6, 540 ], fov: 62 };
+views.ridgeScope = { ...views.ridgeNormal, fov: 3.5 };
+views.cliffScope = { p: [ 2.55, 99.83, 1.75 ], at: [ 164, 9, 450 ], fov: 3.5 };
+const lod = new CDLOD( { gridSize: 40, leafSize: 8, levels: 9, rangeFactor: 2, stitchEdges: true, referenceFov: 60, heightBounds: ( x, z, xx, zz ) => terrain.boundsFor( x, z, xx, zz ), center: { x: terrain.origin, z: terrain.origin, size: terrain.size } } );
 const camera = new PerspectiveCamera( 70, 1431 / 874, .1, 6000 );
+let normalRidgeSpacing;
 const morph = ( node, x, z ) => {
   let level = node[3];
   if ( x < node[0] + 1e-5 ) level = Math.max( level, node.edges[0] );
@@ -37,13 +41,14 @@ const morph = ( node, x, z ) => {
   const ix = Math.floor( x / h + 1e-3 ), iz = Math.floor( z / h + 1e-3 );
   x = ix * h; z = iz * h;
   const y = terrain.heightAt( x, z );
-  const d = Math.hypot( x - camera.position.x, y - camera.position.y, z - camera.position.z );
+  const d = Math.hypot( x - camera.position.x, y - camera.position.y, z - camera.position.z ) * lod.distanceScale;
   const k = Math.max( 0, Math.min( 1, ( d - m.x ) * m.y ) );
   x -= ( ( ix % 2 + 2 ) % 2 ) * h * k;
   z -= ( ( iz % 2 + 2 ) % 2 ) * h * k;
   return [ x, terrain.heightAt( x, z ), z ];
 };
 for ( const [ name, view ] of Object.entries( views ) ) {
+  camera.fov = view.fov; camera.updateProjectionMatrix();
   camera.position.set( ...view.p ); camera.lookAt( new Vector3( ...view.at ) ); lod.update( camera );
   const nodes = Array.from( { length: lod.count }, ( _, i ) => Object.assign( Array.from( lod.nodeArray.slice( i * 4, i * 4 + 4 ) ), { edges: Array.from( lod.edgeArray.slice( i * 4, i * 4 + 4 ) ) } ) );
   let gap = 0, worst, boundaries = 0;
@@ -73,7 +78,19 @@ for ( const [ name, view ] of Object.entries( views ) ) {
     }
     assert.ok( samples > 0, 'shared boundary has sampled vertices' );
   }
-  assert.ok( boundaries > 0, 'view crosses terrain detail transitions' );
+  assert.ok( nodes.length > 0, 'the view retains visible terrain patches' );
+  if ( name !== 'cliffScope' ) assert.ok( boundaries > 0, 'view crosses terrain detail transitions' );
   assert.ok( gap < 1e-5, `${ name }: shared terrain edge diverges by ${ gap }m at ${ JSON.stringify( worst ) }` );
+  if ( name.startsWith( 'ridge' ) ) {
+    const underTarget = nodes.find( n => view.at[0] >= n[0] && view.at[0] <= n[0]+n[2] && view.at[2] >= n[1] && view.at[2] <= n[1]+n[2] );
+    assert.ok( underTarget, 'the ridge remains covered while magnifying it' );
+    const spacing = lod.uSpacing.array[ underTarget[3] ];
+    if ( name === 'ridgeNormal' ) normalRidgeSpacing = spacing;
+    else {
+      assert.ok( spacing < normalRidgeSpacing / 8 && spacing <= 1, 'the telescope resolves sub-metre terrain instead of magnifying a distant coarse grid' );
+      assert.equal( lod.params.fields.distanceScale.value, lod.distanceScale, 'CPU selection and vertex morph share the same projected distance' );
+      assert.ok( nodes.length < 300, 'narrow-view detail remains bounded' );
+    }
+  }
   console.log( `PASS ${ name }: ${ boundaries } shared boundaries, maximum gap ${ gap.toExponential(2) }m.` );
 }

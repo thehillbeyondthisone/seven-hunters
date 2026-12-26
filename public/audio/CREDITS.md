@@ -1,5 +1,27 @@
 # Audio credits
 
+## Station weather and keeper Foley
+
+The following CC0 1.0 Freesound high-quality previews were excerpted, filtered, and mixed to mono by `tools/audio/build-station.mjs`. Exact source cuts are in `station-sources.json`. Loop wraps use a half-second equal-power crossfade.
+
+- `window_rain.ogg` uses [Heavy Rain on Window](https://freesound.org/people/BeaconStudio/sounds/866354/) by BeaconStudio.
+- `stove_coals.ogg` uses [Fireplace Fire Crackling](https://freesound.org/people/RyanKingArt/sounds/717579/) by RyanKingArt.
+- `door_catch.ogg` pairs [Door Handle Open](https://freesound.org/people/RutgerMuller/sounds/104020/) and [Door Handle Close](https://freesound.org/people/RutgerMuller/sounds/104018/) by RutgerMuller.
+- `match_strike.ogg` uses [Match Strike 01](https://freesound.org/people/squareal/sounds/237390/) by squareal.
+- `coat.ogg` uses six cuts from [Jacket Rustling](https://freesound.org/people/pwausc1/sounds/118259/) by pwausc1.
+- `camera_action.ogg` uses [Kodak Brownie Shutter Sound](https://freesound.org/people/caculo/sounds/368177/) by caculo and [35mm film camera SLOW winding](https://freesound.org/people/keverlyhills/sounds/585477/) by keverlyhills. These Brownie Model II and Pentax mechanisms serve as Foley for the story camera.
+
+The window fittings, spring shutter, settling wood and wet boots also use the small sprung-metal clicks, floorboard creaks and wet footsteps credited below.
+
+## Lighthouse machinery
+
+- `machine_gears.ogg`: [Clockwork motor](https://freesound.org/people/robindouglasjohnson/sounds/698991/) by **robindouglasjohnson**, CC0 1.0. A recorded clock gear train, slowed and filtered as a quiet governed-mechanism interpretation; not a recording of Flannan's original equipment.
+- `machine_wind.ogg`: [Mechanical, ratchet, crank, tighten, small, clicking, slow, fast](https://freesound.org/people/Oldome/sounds/854140/) by **Oldome**, CC0 1.0. Recorded crank/ratchet Foley, excerpted and slowed for winding.
+
+Both use Freesound's high-quality previews. Mono, equal-power loop crossfades, 70–3500 Hz filtering and loudness normalization are reproducible with `tools/audio/build-machinery.mjs`. Original URLs, license URLs and processing details are retained in `machinery-sources.json`.
+
+## Environmental recordings
+
 The environmental sound recordings listed below come from [Freesound](https://freesound.org), released under
 **Creative Commons 0** (public domain dedication — no attribution required; credited here anyway).
 These recordings are not synthesised. Source: each sound's Freesound high-quality preview.

@@ -23,13 +23,13 @@ textures.addStationSurfaces();
 const fullBytes = textures.bytes;
 textures.addStationSurfaces();
 assert.equal( textures.bytes, fullBytes, 'registering again must not allocate duplicate maps' );
-assert( Math.abs( ( fullBytes - stoneBytes ) / 1024 / 1024 - 32 / 3 ) < 1e-9, 'station map memory budget' );
+assert( ( fullBytes - stoneBytes ) / 1024 / 1024 <= 34 / 3 + 1e-9, 'station map memory budget, including the east landing' );
 for ( const t of Object.values( textures.textures ) ) t.usageList.push( 'copySrc' );
 textures.bake();
 GPU.submit();
 await GPU.device.queue.onSubmittedWorkDone();
 const report = { addedMiB: ( fullBytes - stoneBytes ) / 1024 / 1024, stoneMiB: ( stoneBytes - originalBytes ) / 1024 / 1024, maps: {} };
-for ( const name of [ 'indoorWoodN', 'limeN', 'keptPaintN', 'castIronN', 'stoneGrainN' ] ) {
+for ( const name of [ 'indoorWoodN', 'limeN', 'keptPaintN', 'castIronN', 'stoneGrainN', 'landingCastN' ] ) {
 	const t = textures.textures[ name ];
 	const { data, width: w, height: h } = await readTexture( t );
 	const pixels = new Uint8Array( data ), normal = new Uint8Array( pixels.length ), rough = new Uint8Array( pixels.length );

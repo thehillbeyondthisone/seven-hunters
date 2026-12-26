@@ -70,7 +70,7 @@ export class CutsceneReview {
 				this.scene.finish = () => { this.scene.state = null; s.ui.islandReveal( false ); this.finish(); };
 				if ( ! this.scene.start() ) throw new Error( 'The hilltop view is unavailable.' );
 			} else {
-				p.position.set( Math.cos( TOWER.crankAngle ) * 1.95, TOWER.deck, Math.sin( TOWER.crankAngle ) * 1.95 );
+				p.position.set( Math.cos( TOWER.crankView ) * 1.95, TOWER.deck, Math.sin( TOWER.crankView ) * 1.95 );
 				p.yaw = Math.atan2( p.position.x, p.position.z ); p.pitch = .15;
 				p.mode = 'walk'; p.grounded = true; p.velocity.set( 0, 0, 0 );
 				cam.position.copy( p.position ); cam.position.y += 1.62;

@@ -5,6 +5,7 @@ import { WORLD } from './WorldLayout.js';
 import { buildRockGeometry, ROCK_STYLES } from './terrain/RockGeometry.js';
 import { rot2, srgb, terrainShadingModule } from './terrain/TerrainShading.js';
 import { lodFadeModule, bandFade } from '../materials/LODFade.js';
+import { projectionDistanceScale } from '../core/ProjectionLOD.js';
 
 // Scattered procedural rocks: boulders and blocks on the rocky shores (some half submerged),
 // talus below cliffs, outcrops breaking through the hillsides, rubble around the sea stacks and a
@@ -400,10 +401,14 @@ export class Rocks {
 	update( camera ) {
 
 		const cam = camera.getWorldPosition( this._tmpV || ( this._tmpV = new THREE.Vector3() ) );
-		const moved = cam.distanceToSquared( this._lastCam ) > 1.0 || ! camera.quaternion.equals( this._lastQuat );
+		const fov = camera.getEffectiveFOV?.() ?? camera.fov;
+		const moved = cam.distanceToSquared( this._lastCam ) > 1.0 || ! camera.quaternion.equals( this._lastQuat )
+			|| this._lastFov !== fov || this._lastAspect !== camera.aspect;
 		if ( ! moved ) return;
 		this._lastCam.copy( cam );
 		this._lastQuat.copy( camera.quaternion );
+		this._lastFov = fov; this._lastAspect = camera.aspect;
+		const distanceScale = projectionDistanceScale( camera );
 		camera.updateMatrixWorld();
 		this._m4.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
 		this._frustum.setFromProjectionMatrix( this._m4, camera.coordinateSystem, camera.reversedDepth );
@@ -424,7 +429,7 @@ export class Rocks {
 
 				}
 
-				const d = Math.hypot( r.x - cam.x, r.y - cam.y, r.z - cam.z );
+				const d = Math.hypot( r.x - cam.x, r.y - cam.y, r.z - cam.z ) * distanceScale;
 				const dn = NEAR_DIST + r.size * 6, df = FAR_DIST + r.size * 60;
 				const t = bandFade( d, dn * ( 1 - BAND / 2 ), dn * ( 1 + BAND / 2 ) );
 				const out = bandFade( d, df * ( 1 - BAND ), df );

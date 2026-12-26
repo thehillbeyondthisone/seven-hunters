@@ -125,7 +125,7 @@ fn skySunDisk( dir: vec3f ) -> vec3f {
 	let limb = 1.0 - 0.6 * ( 1.0 - mu );
 	let T = atmosphereTransmittanceToSpace( dir );
 	// physically the disk radiance is E / solid angle (~1.6e5); clamp for fp16 targets
-	let physical = T * mask * limb * 2500.0 * skyParams.sunDiskIntensity * smoothstep( -0.02, 0.0, dir.y );
+	let physical = T * mask * limb * 2500.0 * skyParams.sunDiskIntensity * ( 1.0 - min( atmosphereParams.overcast, 1.0 ) ) * smoothstep( -0.02, 0.0, dir.y );
 	if ( frame.styleMix.y <= 0.0 ) { return physical; }
 	// Style Lab: a flat, slightly larger disc in the glow colour
 	let disc = styleScene( frame.styleSkyGlow.rgb ) * 3.0 * smoothstep( 1.6, 1.3, r ) * smoothstep( -0.02, 0.0, dir.y );

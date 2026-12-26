@@ -1,4 +1,5 @@
 import { TOWER as T, ROOM, STATION } from '../../src/world/flannan/Station.js';
+import { walkingArc } from './lantern-route.mjs';
 
 // Shared by the CPU regression and live browser review. Every journey walks
 // through the actual collision world; only the established tower travel moves
@@ -9,7 +10,7 @@ export function walkControls(f){
 	const pause=async label=>{await f.checkpoint?.(label);await f.yield?.();};
 	const radial=(r,a)=>[Math.cos(a)*r,Math.sin(a)*r];
 	const angle=()=>Math.atan2(player.position.z,player.position.x);
-	const arc=(r,from,to)=>{const delta=Math.atan2(Math.sin(to-from),Math.cos(to-from)),n=Math.max(1,Math.ceil(Math.abs(delta)/.18));return Array.from({length:n},(_,i)=>radial(r,from+delta*(i+1)/n));};
+	const arc=(r,from,to)=>walkingArc(T,r,from,to,.18);
 	async function walk(points,label,reach=.2){
 		keys.add('KeyW');let ticks=0;
 		for(const [x,z]of points){let best=Infinity,stuck=0;
@@ -27,7 +28,7 @@ export function walkControls(f){
 	async function use(id){const it=s.interact.get(id);check(!!it,`missing ${id}`);face(typeof it.at==='function'?it.at():it.at);check(s.interact.pick()?.id===id,`${id} not selectable: ${s.interact.pick()?.id}, feet ${player.position.toArray()}`);await it.use();step(.1);await pause(id);}
 	async function work(id,seconds){const it=s.interact.get(id);face(typeof it.at==='function'?it.at():it.at);check(s.interact.pick()?.id===id,`${id} not selectable: ${s.interact.pick()?.id}; feet ${player.position.toArray()}; eye ${s.app.camera.position.toArray()}; target ${(typeof it.at==='function'?it.at():it.at).toArray()}`);keys.add('KeyE');for(let t=0;t<seconds;t+=.1){step(.1);await f.yield?.();}keys.delete('KeyE');step(.1);await pause(id);}
 	const H=T.hatch,hx=Math.cos(H.angle)*H.r-Math.sin(H.angle)*(H.run+.15),hz=Math.sin(H.angle)*H.r+Math.cos(H.angle)*(H.run+.15),topA=Math.atan2(hz,hx);
-	async function up(){await walk([[-.5,4.6],[-2.5,3.2],radial(4,T.doorAngle),radial(3,T.doorAngle),radial(1.8,T.doorAngle)],'house to tower');await use('towerUp');await walk(arc(1.9,angle(),T.crankAngle),'lantern winding position');}
+	async function up(){await walk([[-.5,4.6],[-2.5,3.2],radial(4,T.doorAngle),radial(3,T.doorAngle),radial(1.8,T.doorAngle)],'house to tower');await use('towerUp');await walk(arc(1.9,angle(),T.crankAngle+.45),'lantern winding position');await walk([radial(1.3,T.crankAngle+.45)],'step up beside the winding handle',.02);}
 	async function down(){await walk(arc(1.9,angle(),topA+.35),'lantern hatch');await use('towerDown');await walk([radial(1.8,T.doorAngle),radial(3,T.doorAngle),radial(4,T.doorAngle),[-2.5,3.2],[-.5,4.6]],'tower to room');}
 	async function balcony(){await walk(arc(1.9,angle(),T.galleryDoor),'gallery door');if(s.doors.gallery[0].target<.5){await use('galleryDoor');step(1);}await walk([radial(3.2,T.galleryDoor)],'onto balcony');}
 	async function inside(){await walk(arc(3.2,angle(),T.galleryDoor),'balcony to door');await walk([radial(1.9,T.galleryDoor)],'back into lantern');}
@@ -63,9 +64,9 @@ export async function walkStormReview(f,c,{resume=false}={}){
 	if(!resume)await storm.begin();
 	await walk([[-2.2,4.9]],'storm kitchen');if(s.doors.kitchen[0].target<.5){await use('kitchenDoor');step(1);}await walk([[-2.2,7.8],[-1.4,9.1]],'oil supply');await work('stormOil',1.7);check(player.carryingHeavy,'oil is carried with weight');
 	await walk([[-2.2,7.8],[-2.2,4.9],[-.5,4.6]],'carry oil to tower');await up();
-	const shelf=s.interact.get('stormShelf').at,a=Math.atan2(shelf.z,shelf.x),n=24,from=Math.atan2(player.position.z,player.position.x),delta=Math.atan2(Math.sin(a-from),Math.cos(a-from));
-	await walk(Array.from({length:n},(_,i)=>[Math.cos(from+delta*(i+1)/n)*1.9,Math.sin(from+delta*(i+1)/n)*1.9]),'lantern supply shelf');await work('stormShelf',1.7);check(!player.carryingHeavy,'oil stowed');
-	await walk([[Math.cos(T.crankAngle)*1.9,Math.sin(T.crankAngle)*1.9]],'storm winding square');await work('crank',3);await down();
+	const shelf=s.interact.get('stormShelf').at, deckPath=to=>walkingArc(T,1.9,Math.atan2(player.position.z,player.position.x),to,.18);
+	await walk(deckPath(Math.atan2(shelf.z,shelf.x)),'lantern supply shelf');await work('stormShelf',1.7);check(!player.carryingHeavy,'oil stowed');
+	await walk(deckPath(T.crankAngle+.45),'storm winding square');await walk([[Math.cos(T.crankAngle+.45)*1.3,Math.sin(T.crankAngle+.45)*1.3]],'step up beside the winding handle',.02);await work('crank',3);await down();
 	if(s.doors.house[0].target<.5){await walk([[.3,4.6]],'storm house door');await use('houseDoor');step(1);}
 	await walk([[3,4.6],[4.5,4.6],[4.5,18.5],[STATION.southGate.x,18.5]],'station gate preparation');await use('stormGate');step(1);
 	await walk([[STATION.southGate.x,STATION.southGate.z+1.3]],'step outside the prepared station');await work('stormGate',1.7);check(s.beat==='storm-look'&&s.flags.gateRopes[1].secured,'the outside wrap leaves the station secured for the lookout journey');

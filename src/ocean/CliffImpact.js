@@ -1,6 +1,13 @@
 // Bounded analytic cliff-surf study. Sites are derived from the current walkable heightfield;
 // this is not a fluid simulation or an archival measurement of run-up.
 const clamp = ( x, a = 0, b = 1 ) => Math.max( a, Math.min( b, x ) );
+// Envelopes vary at the quiet gap between breakers. One large crest and a
+// smaller follower pass down the cliff line before the next lull.
+export const CLIFF_SETS = [ .79, .62, .86, 1.31, 1.03, .74, .92 ];
+export function cliffSet( time, phase, period ) {
+	const i = Math.floor( time / Math.max( 4, period ) + phase );
+	return CLIFF_SETS[ ( i % CLIFF_SETS.length + CLIFF_SETS.length ) % CLIFF_SETS.length ];
+}
 export function cliffPulse( time, phase, period ) {
 	const s = time / Math.max( 4, period ) + phase;
 	const p = s - Math.floor( s );

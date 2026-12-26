@@ -33,6 +33,9 @@ export const DEFAULT_CASCADE_SIZES = [ 733, 157, 33.3, 7.1 ];
 
 const TWO_PI = Math.PI * 2;
 
+// energy sum (see updateSpectrumUniforms) of local wind 18 m/s over 700 km plus swell 0.9 x 10 m/s over 2400 km
+const STORM_ENERGY = 0.4616;
+
 export class WaveSystem {
 
 	constructor( o = {} ) {
@@ -211,6 +214,7 @@ fn oceanSampleDisplacementWeighted( xz: vec2f, level: f32, w: vec4f ) -> vec3f {
 		P.depth.value = this.depth;
 
 		const sys = [ this.local, this.swell ];
+		let energy = 0;
 
 		for ( let i = 0; i < 2; i ++ ) {
 
@@ -221,8 +225,13 @@ fn oceanSampleDisplacementWeighted( xz: vec2f, level: f32, w: vec4f ) -> vec3f {
 			const peakOmega = 22 * Math.pow( U * fetchM / ( GRAVITY * GRAVITY ), - 0.33 );
 			P.sysA.value[ i ].set( s.scale, MathUtils.degToRad( s.windDirection ), s.spreadBlend, s.swell );
 			P.sysB.value[ i ].set( alpha, peakOmega, s.peakEnhancement, s.shortWavesFade );
+			energy += Math.max( 0, s.scale ) * alpha / Math.pow( peakOmega, 4 );
 
 		}
+
+		// how high these waves get, relative to the storm spectrum SeaWeather sets (1): the square root of
+		// the spectra's energy, alpha g^2 / omegaPeak^4 each. Used by WaterSurface.highest.
+		this.relativeHeight = Math.sqrt( energy / STORM_ENERGY );
 
 		this.params.set( 'cuts', P.cuts.value );
 		this.params.set( 'sizes', P.sizes.value );

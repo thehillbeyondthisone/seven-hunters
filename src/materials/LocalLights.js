@@ -6,6 +6,7 @@ import { G } from '../engine/render/Frame.js';
 import { SceneLighting } from './SceneLighting.js';
 import { handLampLightModule } from '../station/HandLampLight.js';
 import { handLampShadowModule } from '../station/HandLampShadows.js';
+import { beamReceiverModule } from '../station/Beams.js';
 
 // Local lights (lanterns, lamp posts, path lights, lit windows, the boat's cabin and navigation
 // lights, the handheld flashlight) without a light object per lamp: unrolling every light into every
@@ -58,7 +59,7 @@ export const FLASH = {
 
 export const localLightsModule = new ShaderModule( {
 	name: 'localLights',
-	deps: [ commonModule, surfaceModule, handLampLightModule, handLampShadowModule ],
+	deps: [ commonModule, surfaceModule, handLampLightModule, handLampShadowModule, beamReceiverModule ],
 	uniforms: params,
 	uniformName: 'localLights',
 	code: /* wgsl */`
@@ -68,12 +69,35 @@ fn localLightsSpotProfile( cd: f32, cosInner: f32, cosOuter: f32 ) -> f32 {
 	return max( m * m, smoothstep( cosOuter - 0.55, cosOuter, cd ) * 0.05 );
 }
 
-fn hookLocalLights( s: Surface, P: vec3f, N: vec3f, V: vec3f, acc: ptr<function, LightAccum> ) {
+// A nearby, low-held flame exposes a normal map's artificial horizon: fine
+// grain can turn away from the light while its physical wall/floor still faces
+// it, leaving long black streaks. Keep authored normals until that cutoff,
+// then limit the tilt toward the macro normal. Geometry shadows still decide
+// visibility, and frontal detail, colour and roughness remain unchanged.
+fn handLampShadingNormal( N: vec3f, geomN: vec3f, L: vec3f ) -> vec3f {
+	let geometricNL = dot( geomN, L );
+	let mappedNL = dot( N, L );
+	let minNL = max( geometricNL, 0.0 ) * .25;
+	if ( mappedNL >= minNL ) { return N; }
+	let weight = clamp( ( geometricNL - minNL ) / max( geometricNL - mappedNL, .0001 ), 0.0, 1.0 );
+	return normalize( mix( geomN, N, weight ) );
+}
+
+fn hookLocalLights( s: Surface, P: vec3f, N: vec3f, geomN: vec3f, V: vec3f, acc: ptr<function, LightAccum> ) {
 #if !IS_WATER && !NO_LOCAL_LIGHTS
 	let diffuseColor = s.albedo * ( 1.0 - s.metalness );
 	let specF0 = mix( vec3f( 0.04 ) * s.specularIntensity, s.albedo, s.metalness );
 	let specF90 = mix( s.specularIntensity, 1.0, s.metalness );
 	let rough = clamp( s.roughness, 0.03, 1.0 );
+#if !LOCAL_LIGHTS_CHEAP
+	let beam = beaconIrradiance( P );
+	if ( any( beam > vec3f( 1e-7 ) ) ) {
+		let fromLens = normalize( beamParams.origin - P );
+		let incident = beam * sat( dot( N, fromLens ) );
+		( *acc ).directDiffuse += incident * diffuseColor * INV_PI;
+		( *acc ).directSpecular += incident * BRDF_GGX( fromLens, V, N, specF0, specF90, max( rough, .24 ) );
+	}
+#endif
 	for ( var i = 0; i < localLights.count; i++ ) {
 		let p = localLights.pos[ i ];
 #if LANTERN_SELF_LIGHT
@@ -109,17 +133,27 @@ fn hookLocalLights( s: Surface, P: vec3f, N: vec3f, V: vec3f, acc: ptr<function,
 			// the + 0.15 m^2 softens the near field of a lamp's finite size (no hot spot on the post)
 			let housing = handLampEmission( -L, localLights.shape[ i ] );
 			var visibility = 1.0;
-			if ( shadowedLantern ) { visibility = handLampShadowVisibility( P, N ); }
+			if ( shadowedLantern ) { visibility = handLampShadowVisibility( P, geomN ); }
 			let lightColor = c.xyz * Tw * ( win * win * spot * room * housing * visibility / ( d2 + 0.15 ) );
-			let irradiance = max( dot( N, L ), 0.0 ) * lightColor;
+			var localN = N;
+			if ( i == 0 && localLights.shape[ i ].w > .5 ) { localN = handLampShadingNormal( N, geomN, L ); }
+			let irradiance = max( dot( localN, L ), 0.0 ) * lightColor;
+			// Diffuse, single-bounce approximation for fixed interior oil lamps
+			// and the hearth only. Reuse their flicker, room masks and range.
+			let bounce = localLights.boundMax[i].w;
+			if ( b.w > 0.0 && bounce > 0.0 ) {
+				let ceiling = .55 - .45 * geomN.y;
+				let reflected = c.xyz * vec3f( 1.0, .78, .57 ) * ( bounce * room * win * win / ( 2.4 + d2 ) );
+				( *acc ).indirectDiffuse += reflected * diffuseColor * ( INV_PI * ceiling );
+			}
 #if LOCAL_LIGHTS_CHEAP
 			// foliage (heavy overdraw): Lambert only
 			( *acc ).directDiffuse += irradiance * diffuseColor * INV_PI;
 #else
 			( *acc ).directDiffuse += irradiance * diffuseColor * INV_PI;
-			( *acc ).directSpecular += irradiance * BRDF_GGX( L, V, N, specF0, specF90, rough );
+			( *acc ).directSpecular += irradiance * BRDF_GGX( L, V, localN, specF0, specF90, rough );
 #if SHEEN
-			( *acc ).directSpecular += irradiance * BRDF_Sheen( L, V, N, s.sheenColor, max( s.sheenRoughness, 0.07 ) );
+			( *acc ).directSpecular += irradiance * BRDF_Sheen( L, V, localN, s.sheenColor, max( s.sheenRoughness, 0.07 ) );
 #endif
 #endif
 		}
@@ -131,6 +165,7 @@ fn hookLocalLights( s: Surface, P: vec3f, N: vec3f, V: vec3f, acc: ptr<function,
 
 SceneLighting.set( 'localLights', localLightsModule );
 
+const OVERCAST_WINDOWS = 2;
 const _v = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 const smooth = ( x, a, b ) => {
 
@@ -149,6 +184,7 @@ export class LocalLights {
 		this.sources = [];
 		this.enabled = true;
 		this.strength = 1; // UI multiplier for the lamps (not the flashlight)
+		this.overcast = 0; // set by the app: a grey sky sends more light through the windows than a blue one
 		this.flashlight = {
 			on: false, intensity: 55, range: 30,
 			color: new THREE.Color( 1.0, 0.71, 0.49 ), // ~4500 K
@@ -161,6 +197,7 @@ export class LocalLights {
 		// CPU views of the exact packed lamp values, including flicker and source
 		// state. Room air copies at most four; daylight/bounce fills are excluded.
 		this.roomAirLights = [];
+		this.draught = 0;
 		this._roomAirSlots = Array.from( { length: MAX }, ( _, i ) => ( {
 			position: uPos.array[ i ], color: uCol.array[ i ], direction: uDir.array[ i ],
 			boundMin: F.boundMin.value[ i ], boundMax: F.boundMax.value[ i ],
@@ -241,7 +278,7 @@ export class LocalLights {
 		// lamps: on from dusk (same ramp as the lantern glass), nearest first; daylight sources (day: true,
 		// daylight through a small window into a dark interior) the other way round
 		const on = smooth( G.night.value, 0.15, 0.75 ) * this.strength;
-		const onDay = ( 1 - smooth( G.night.value, 0.05, 0.5 ) ) * this.strength;
+		const onDay = ( 1 - smooth( G.night.value, 0.05, 0.5 ) ) * this.strength * ( 1 + this.overcast * OVERCAST_WINDOWS );
 		if ( this.enabled ) {
 
 			const cp = camera.position;
@@ -265,10 +302,14 @@ export class LocalLights {
 				const s = list[ i ];
 				const fade = Number.isFinite( dCut ) ? smooth( Math.sqrt( s.d2 ), dCut, dCut * 0.8 ) : 1;
 				const fl2 = s.flicker ? 1 + s.flicker * Math.sin( this.time * 9 + s.phase ) * Math.sin( this.time * 5.3 + s.phase * 0.37 ) : 1;
-				const k = s.intensity * ( s.always ? this.strength : s.day ? onDay : on ) * fade * fl2 * ( s.scale ?? 1 );
+				const oil = s.kind === 'lamp' || s.kind === 'kitchenLamp';
+				const draft = oil ? this.draught * ( s.kind === 'lamp' ? 1 : .35 ) : 0;
+				const flutter = 1 - draft * ( .11 + .09 * Math.sin( this.time * 14 + s.phase ) * Math.sin( this.time * 6.1 ) );
+				const k = s.intensity * ( s.always ? this.strength : s.day ? onDay : on ) * fade * fl2 * flutter * ( s.scale ?? 1 );
 				if ( k <= 1e-4 ) continue;
 				const r = s.range;
 				packBounds( n, s.bounds );
+				F.boundMax.value[ n ].w = oil ? .16 : s.kind === 'kitchenFire' ? .21 : 0;
 				F.shape.value[ n ].set( 0, 1, 0, 0 );
 				this._roomAirSlots[ n ].scatterStrength = s.roomAirStrength ?? 1;
 				pos[ n ].set( s.position.x, s.position.y, s.position.z, r * r );

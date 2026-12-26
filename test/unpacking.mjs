@@ -100,7 +100,7 @@ for ( let stage = 1; stage <= 3; stage++ ) {
 	const saved = s.loadSave();
 	s._restore( saved ); assert.equal( u.stage, stage + 1, 'a restored scene retains its current object' );
 }
-assert.ok( visible( 'laidClothes' ) && visible( 'brownieOnDesk' ) && ! visible( 'brownieInBag' ) && ! visible( 'parcel' ) );
+assert.ok( visible( 'laidClothes' ) && ! visible( 'brownieOnDesk' ) && visible( 'cameraNote' ) && s.photography.state.taken && ! visible( 'brownieInBag' ) && ! visible( 'parcel' ) );
 assert.equal( storyGuidance( s ).id, 'brownie', 'the camera gets its own discoverable desk target' );
 assert.ok( u.pending && u.holdsClock, 'there is time to walk over and read the camera note' );
 // Walk to the desk using the actual controller and room furniture colliders.
@@ -114,7 +114,7 @@ await item( 'brownie' ).use();
 assert.ok( u.state.examined && ! u.pending && ! u.holdsClock );
 assert.ok( papers.at( -1 ).body.some( line => line.includes( 'Six square pictures' ) ) );
 const finished = s.loadSave(); s._restore( finished );
-assert.ok( visible( 'brownieOnDesk' ) && u.state.examined && ! u.pending, 'the gift remains after save/load without replay' );
+assert.ok( ! visible( 'brownieOnDesk' ) && s.photography.state.taken && u.state.examined && ! u.pending, 'the gift remains after save/load without replay' );
 const legacy = structuredClone( finished ); delete legacy.flags.unpacking;
 s._restore( legacy );
 assert.ok( ! u.pending && visible( 'closed' ), 'established legacy watches receive no forced scene' );

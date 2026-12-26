@@ -23,7 +23,7 @@ export const INTRO_PAPERS = [
 ];
 
 export const INTRO_CLIMB = [
-	{ id: 'landings', route: 'steps', at: 0.08, topic: 'intro-landings', from: 'Walter', text: 'The east landing. There is another on the west side. I need the steps up to the station.' },
+	{ id: 'landings', route: 'steps', at: 0.08, topic: 'intro-landings', from: 'The landing places', text: 'A landing is where a boat can put men and stores ashore. There is another on the west side; today, you have come by the east.' },
 	{ id: 'footing', route: 'steps', at: 0.22, topic: 'intro-landings', from: 'Walter', text: 'The landing is open to the sea. I should keep climbing clear of the swell.' },
 	{ id: 'rails', route: 'steps', at: 0.36, topic: 'intro-landings', from: 'Walter', text: 'These rails are for hauling stores. I can follow the steps beside them.' },
 	{ id: 'established', route: 'steps', at: 0.53, topic: 'intro-station', from: 'Walter', text: 'The light began work in 1899. It is a young station. The machinery is waiting at the top.' },

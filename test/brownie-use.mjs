@@ -8,10 +8,10 @@ const camera=s.photography,flush=async()=>{for(let i=0;i<12;i++)await Promise.re
 app.capturePhotograph=async()=> 'data:image/jpeg;base64,c2NlbmU=';
 for(let stage=0;stage<3;stage++)await s.interact.get('bag').use();
 s.interact.get('brownieParcel').use();assert.equal(s.unpacking.stage,4);
-await s.interact.get('brownie').use();assert.match(s.interact.get('brownie').text(),/Take the Brownie/);
+assert.ok(camera.state.taken);assert.match(s.interact.get('brownie').text(),/Mary’s note/);
 const beat=s.beat;await s.interact.get('brownie').use();
 assert.ok(camera.state.taken);assert.equal(s.beat,beat,'taking the unpacked camera keeps the current watch');
-assert.equal(s.interact.get('brownie').when(),false);assert.ok(camera.equipped);
+assert.equal(s.interact.get('brownie').when(),false);camera.raised=true;assert.ok(camera.equipped);
 s.h=18;place(-4,TOWER.floor,2);face(s.station.parts.unpacking.desk);s.interact.update(0);
 assert.equal(s.interact.current.id,'brownieStatus');assert.match(app.player.prompt.text,/Too dark/);
 assert.equal(camera.expose(),false);assert.equal(camera.state.frames.length,0);

@@ -212,7 +212,9 @@ fn scSky( dir: vec3f ) -> vec3f {
 fn scDirect() -> vec3f {
 	let isMoon = dot( frame.sunDir, atmosphereParams.sunDir ) < 0.9999;
 	let sunE = atmosphereSampleTransmittance( 6360.0 + scs.shell.x * 0.001, frame.sunDir.y ) * atmosphereParams.sunIlluminance;
-	return select( sunE, frame.sunColor, isMoon );
+	// Inside an overcast the broken deck no longer catches warm sun on its flanks.
+	let dulled = mix( sunE, vec3f( luminance( sunE ) * 0.05 ), min( atmosphereParams.overcast, 1.0 ) );
+	return select( dulled, frame.sunColor, isMoon );
 }
 
 struct ScMarch { color: vec3f, alpha: f32, depth: f32, steps: u32 };
@@ -436,6 +438,7 @@ export class SkyProClouds {
 		this._windX = 0; this._windZ = 0; this._evolution = 0; this._elapsed = 0;
 		this._prevCam = null;
 		this._prevLight = new Vector3();
+		this._prevGrey = 0;
 		this._lastCoverage = - 1;
 
 	}
@@ -929,7 +932,10 @@ ${ MAIN } {
 			|| Fw[ 0 ] * prev.forward[ 0 ] + Fw[ 1 ] * prev.forward[ 1 ] + Fw[ 2 ] * prev.forward[ 2 ] < 0.7
 			|| Math.abs( tanY - prev.position[ 3 ] ) > 0.01 ) this.historyValid = false;
 		const L = G.sunDir.value;
-		if ( L.dot( this._prevLight ) < 0.999 ) {
+		// (a sudden change of weather lights every cloud anew, as a jump of the sun does)
+		const grey = this.atmosphere.greyness || 0, relit = Math.abs( grey - this._prevGrey ) > 0.3;
+		this._prevGrey = grey;
+		if ( relit || L.dot( this._prevLight ) < 0.999 ) {
 
 			this.historyValid = false;
 			this.panoWarm = true;

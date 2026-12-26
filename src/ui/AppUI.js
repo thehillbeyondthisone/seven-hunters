@@ -316,7 +316,15 @@ export class AppUI {
 			return item ? `${ item.ms.toFixed( 2 ) } ms` : 'Measuring…';
 		} } );
 		const quality = perf.addFolder( 'Quality', { icon: 'layers' } );
-		quality.addSlider( { label: 'Render scale', object: s, key: 'renderScale', min: 0.5, max: 1, step: 0.05, format: ( v ) => `${ Math.round( v * 100 ) }%`, tooltip: 'Internal resolution; the temporal upscaler reconstructs the full output resolution.', onChange: ( v ) => app.setRenderScale( v ) } );
+		s.autoResolution = app.autoResolution;
+		const auto = quality.addToggle( { label: 'Automatic resolution', object: s, key: 'autoResolution', tooltip: 'Lowers the render scale when the graphics card cannot hold 60 frames a second, and raises it again when there is room. Moving Render scale turns this off.', onChange: ( v ) => app.setAutoResolution( v ) } );
+		this._renderScale = quality.addSlider( { label: 'Render scale', object: s, key: 'renderScale', min: 0.5, max: 1, step: 0.05, format: ( v ) => `${ Math.round( v * 100 ) }%`, tooltip: 'Internal resolution; the temporal upscaler reconstructs the full output resolution.', onChange: ( v ) => {
+
+			if ( v === app.settings.renderScale ) return; // (a reset of the tab, not a choice)
+			auto.setValue( false );
+			app.setRenderScale( v );
+
+		} } );
 		if ( app.haze ) {
 			s.rayDetail = app.haze.resolutionScale;
 			quality.addSelect( { label: 'Light ray detail', object: s, key: 'rayDetail',
@@ -358,7 +366,12 @@ export class AppUI {
 		const app = this.app;
 		const ui = this.ui;
 		ui.setStats( { fps: app.fps, frameMs: dt * 1000 } );
-		this.s.renderScale = app.post.scale;
+		if ( this.s.renderScale !== app.post.scale ) {
+
+			this.s.renderScale = app.post.scale;
+			this._renderScale.update();
+
+		}
 
 		const p = app.player;
 		if ( app.freeCam ) {

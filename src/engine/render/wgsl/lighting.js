@@ -13,7 +13,7 @@ import { Texture } from '../../gpu/Texture.js';
 //       fn hookShadowPosition( P: vec3f, N: vec3f, pixel: vec2f ) -> vec3f   where the sun shadow map is
 //                                                  sampled for P (underwater: the light's entry point)
 //       fn hookBounce( P: vec3f, N: vec3f ) -> vec3f             ground bounce irradiance (already / PI)
-//       fn hookLocalLights( s: Surface, P, N, V, acc: ptr<function, LightAccum> )   point / spot lights
+//       fn hookLocalLights( s: Surface, P, N, geomN, V, acc: ptr<function, LightAccum> )   point / spot lights
 //       fn hookEnvSpecular( R: vec3f, roughness: f32 ) -> vec3f  IBL radiance (Environment probe)
 //       fn hookEnvDiffuse( N: vec3f ) -> vec3f                   IBL irradiance / PI
 //   Hooks see the material's defines (UNDERWATER_LIGHTING = 0 none / 1 lite / 2 full, HILL_SHADOW_SELF,
@@ -45,7 +45,7 @@ const HOOK_DEFAULTS = {
 	ambientModulation: 'fn hookAmbientModulation( P: vec3f, N: vec3f ) -> vec3f { return vec3f( 1.0 ); }',
 	shadowPosition: 'fn hookShadowPosition( P: vec3f, N: vec3f, pixel: vec2f ) -> vec3f { return P; }',
 	bounce: 'fn hookBounce( P: vec3f, N: vec3f ) -> vec3f { return vec3f( 0.0 ); }',
-	localLights: 'fn hookLocalLights( s: Surface, P: vec3f, N: vec3f, V: vec3f, acc: ptr<function, LightAccum> ) {}',
+	localLights: 'fn hookLocalLights( s: Surface, P: vec3f, N: vec3f, geomN: vec3f, V: vec3f, acc: ptr<function, LightAccum> ) {}',
 	envSpecular: 'fn hookEnvSpecular( R: vec3f, roughness: f32 ) -> vec3f { let t = sat( R.y * 0.5 + 0.5 ); return mix( frame.horizonColor * 0.6, frame.skyIrradiance * PI, t ) * frame.envIntensity; }',
 	envDiffuse: 'fn hookEnvDiffuse( N: vec3f ) -> vec3f { return mix( frame.horizonColor * 0.25, frame.skyIrradiance, N.y * 0.5 + 0.5 ) * frame.envIntensity; }',
 };
@@ -146,8 +146,33 @@ const SHADOW_MAX_OCCLUDER_HEIGHT: f32 = 30.0; // m: search radius covers penumbr
 const SHADOW_SEARCH_TAPS: i32 = 8;
 const SHADOW_FILTER_TAPS: i32 = 12;
 
+// Filled before the lighting branches. Interpolated vertex normals can differ
+// from the rasterized plane on smooth cylinders and displaced terrain.
+var<private> shadowDPdx: vec3f = vec3f( 0.0 );
+var<private> shadowDPdy: vec3f = vec3f( 0.0 );
+
 fn sunShadowCascade( P: vec3f, N: vec3f, c: i32, noise: f32, pcfNoise: f32 ) -> f32 {
 	return _sunShadowCascade( P, N, c, noise, pcfNoise, true );
+}
+
+// The receiver's plane in shadow UV/depth coordinates. A filter tap on a
+// sloping wall or floor has a different receiver depth from the centre tap.
+// Comparing every tap with the centre depth lets a sloping receiver falsely
+// shadow itself at grazing light angles.
+// Sun cascades are orthographic with orthogonal axes; converting the macro
+// normal analytically also works in branches where derivatives are undefined.
+fn shadowReceiverSlope( N: vec3f, c: i32 ) -> vec2f {
+	var receiverN = N;
+	let faceN = cross( shadowDPdx, shadowDPdy );
+	if ( dot( faceN, faceN ) > 1e-20 ) { receiverN = normalize( faceN ); }
+	let m = shadowParams.matrices[ c ];
+	let x = vec3f( m[0].x, m[1].x, m[2].x );
+	let y = vec3f( m[0].y, m[1].y, m[2].y );
+	let z = vec3f( m[0].z, m[1].z, m[2].z );
+	let plane = vec3f( dot( receiverN, x ) / max( dot( x, x ), 1e-12 ),
+		dot( receiverN, y ) / max( dot( y, y ), 1e-12 ), dot( receiverN, z ) / max( dot( z, z ), 1e-12 ) );
+	if ( abs( plane.z ) < 1e-6 ) { return vec2f( 0.0 ); }
+	return vec2f( -2.0 * plane.x, 2.0 * plane.y ) / plane.z;
 }
 
 // pcss = false: the 5-tap PCF filter in every cascade (no blocker search)
@@ -159,6 +184,12 @@ fn _sunShadowCascade( P: vec3f, N: vec3f, c: i32, noise: f32, pcfNoise: f32, pcs
 	if ( any( uvz.xy < vec2f( 0.0 ) ) || any( uvz.xy > vec2f( 1.0 ) ) || uvz.z > 1.0 ) { return 1.0; }
 	let z = uvz.z - shadowParams.bias;
 	let texel = 1.0 / shadowParams.mapSize;
+	let slope = shadowReceiverSlope( N, c );
+	// At arbitrary subtexel phases a bilinear comparison can reach almost
+	// one texel from its tap. Account for that footprint as well as the
+	// offset, without enlarging the filter. Limit the extra depth allowance
+	// to 5 cm: a nearly edge-on receiver must not erase a roof's cast shadow.
+	let footprintBias = min( dot( abs( slope ), vec2f( texel ) ), .05 / max( info.w, 1.0 ) );
 	if ( pcss && u32( c ) < shadowParams.pcssCascades ) {
 		// moved every frame (Jimenez 2014): a noise pattern fixed on screen would never average out
 		let phi = noise * TWO_PI;
@@ -170,21 +201,24 @@ fn _sunShadowCascade( P: vec3f, N: vec3f, c: i32, noise: f32, pcfNoise: f32, pcs
 		// left lit dots inside its umbra.
 		let searchUV = max( min( SHADOW_MAX_OCCLUDER_HEIGHT * SD / width, texel * 24.0 ), texel * 1.5 );
 		let d0 = _shadowDepth( uvz.xy, c );
-		var blockSum = select( 0.0, d0, d0 < z );
-		var blockCount = select( 0.0, 1.0, d0 < z );
+		var blockGap = select( 0.0, z - d0, d0 < z - footprintBias );
+		var blockCount = select( 0.0, 1.0, d0 < z - footprintBias );
 		for ( var i = 0; i < SHADOW_SEARCH_TAPS; i++ ) {
-			let d = _shadowDepth( uvz.xy + vogelDiskSample( i, SHADOW_SEARCH_TAPS, phi ) * searchUV, c );
+			let offset = vogelDiskSample( i, SHADOW_SEARCH_TAPS, phi ) * searchUV;
+			let d = _shadowDepth( uvz.xy + offset, c );
+			let receiverZ = z + dot( slope, offset );
 			// standard depth: an occluder is closer to the light = smaller depth
-			if ( d < z ) { blockSum += d; blockCount += 1.0; }
+			if ( d < receiverZ - footprintBias ) { blockGap += receiverZ - d; blockCount += 1.0; }
 		}
-		if ( blockCount < 0.5 ) { return _shadowTap( uvz.xy, c, z ); }
+		if ( blockCount < 0.5 ) { return _shadowTap( uvz.xy, c, z - footprintBias ); }
 		// 2. occluder-receiver distance (orthographic: depth is linear over the camera range)
-		let dz = abs( blockSum / blockCount - z ) * range;
+		let dz = blockGap / blockCount * range;
 		let penumbraUV = clamp( dz * SD / width, texel * 1.2, texel * 32.0 );
 		// 3. PCF over the penumbra
 		var sum = 0.0;
 		for ( var i = 0; i < SHADOW_FILTER_TAPS; i++ ) {
-			sum += _shadowTap( uvz.xy + vogelDiskSample( i, SHADOW_FILTER_TAPS, phi + 1.7 ) * penumbraUV, c, z );
+			let offset = vogelDiskSample( i, SHADOW_FILTER_TAPS, phi + 1.7 ) * penumbraUV;
+			sum += _shadowTap( uvz.xy + offset, c, z + dot( slope, offset ) - footprintBias );
 		}
 		return sum / f32( SHADOW_FILTER_TAPS );
 	}
@@ -192,7 +226,8 @@ fn _sunShadowCascade( P: vec3f, N: vec3f, c: i32, noise: f32, pcfNoise: f32, pcs
 	let phiP = pcfNoise * TWO_PI;
 	var sum = 0.0;
 	for ( var i = 0; i < 5; i++ ) {
-		sum += _shadowTap( uvz.xy + vogelDiskSample( i, 5, phiP ) * texel, c, z );
+		let offset = vogelDiskSample( i, 5, phiP ) * texel;
+		sum += _shadowTap( uvz.xy + offset, c, z + dot( slope, offset ) - footprintBias );
 	}
 	return sum / 5.0;
 }
@@ -267,6 +302,7 @@ struct Surface {
 	albedo: vec3f,
 	alpha: f32,
 	normal: vec3f,      // world space, shading normal
+	geometricNormal: vec3f, // macro surface normal for shadow bias, before material detail
 	roughness: f32,
 	emissive: vec3f,
 	metalness: f32,
@@ -284,11 +320,27 @@ struct Surface {
 
 fn defaultSurface( N: vec3f ) -> Surface {
 	var s: Surface;
-	s.albedo = vec3f( 1.0 ); s.alpha = 1.0; s.normal = N; s.roughness = 1.0; s.metalness = 0.0;
+	s.albedo = vec3f( 1.0 ); s.alpha = 1.0; s.normal = N; s.geometricNormal = N; s.roughness = 1.0; s.metalness = 0.0;
 	s.emissive = vec3f( 0.0 ); s.translucency = vec3f( 0.0 ); s.ao = 1.0; s.sheenColor = vec3f( 0.0 );
 	s.specularIntensity = 1.0; s.clearcoat = 0.0; s.clearcoatRoughness = 0.0; s.sheenRoughness = 1.0;
 	s.ior = 1.5; s.clearcoatNormal = N; s.envIntensity = 1.0;
 	return s;
+}
+
+// Unresolved normal variation belongs in the specular lobe rather than a
+// flickering point highlight. Broaden GGX's squared alpha by the pixel's normal
+// variance (bounded so a crease cannot turn polished metal into chalk). Smooth
+// normals leave the authored finish intact. Water has its own slope variance.
+fn filteredSpecularRoughness( roughness: f32, N: vec3f ) -> f32 {
+#if IS_WATER
+	return roughness;
+#else
+	let dx = dpdx( N ); let dy = dpdy( N );
+	let variance = 0.25 * ( dot( dx, dx ) + dot( dy, dy ) );
+	let kernel = min( 2.0 * variance, 0.08 );
+	let r = clamp( roughness, 0.0, 1.0 );
+	return sqrt( sqrt( min( r * r * r * r + kernel, 1.0 ) ) );
+#endif
 }
 
 // screen derivatives of the lit position, taken at the top of shadeSurface (every lane of the quad
@@ -401,7 +453,7 @@ fn styleBandedLight( irradiance: vec3f ) -> vec3f {
 	return mix( irradiance, q * key, frame.styleMix.z );
 }
 
-fn shadeSurface( s: Surface, P: vec3f, V: vec3f, pixel: vec2f ) -> vec3f {
+fn shadeSurface( s: Surface, P: vec3f, geomN: vec3f, V: vec3f, pixel: vec2f ) -> vec3f {
 	let N = s.normal;
 	let rough = clamp( s.roughness, 0.03, 1.0 );
 	let diffuseColor = s.albedo * ( 1.0 - s.metalness );
@@ -413,6 +465,8 @@ fn shadeSurface( s: Surface, P: vec3f, V: vec3f, pixel: vec2f ) -> vec3f {
 
 	lightDPdx = dpdx( P );
 	lightDPdy = dpdy( P );
+	shadowDPdx = lightDPdx;
+	shadowDPdy = lightDPdy;
 
 	// ---- sun / moon
 	let L = frame.sunDir;
@@ -430,7 +484,6 @@ fn shadeSurface( s: Surface, P: vec3f, V: vec3f, pixel: vec2f ) -> vec3f {
 		// per-material key-light multiplier (the former TerrainLightingModel: heightfield hill shadow)
 		lightColor *= materialSunModulation( P, N );
 #endif
-		let geomN = N;
 		var shadow = 0.0;
 		if ( any( lightColor > vec3f( 0.0 ) ) ) {
 #if REFRACTION_CLIP
@@ -466,7 +519,7 @@ fn shadeSurface( s: Surface, P: vec3f, V: vec3f, pixel: vec2f ) -> vec3f {
 
 	// ---- local lights (lanterns, windows, boat lights, flashlight)
 #if !STUDIO_LIGHTING
-	hookLocalLights( s, P, N, V, &acc );
+	hookLocalLights( s, P, N, geomN, V, &acc );
 #endif
 
 	// ---- indirect: environment + ground bounce

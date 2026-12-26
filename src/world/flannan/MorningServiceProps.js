@@ -31,18 +31,20 @@ export function serviceGlass( G, profile, crankAngle ) {
 export function morningServiceProps( ctx, floor, deck, focal, angle ) {
 	const { B, colliders } = ctx;
 	const radial = ( r, y, a = angle ) => new Vector3( Math.cos( a ) * r, y, Math.sin( a ) * r );
+	// the shelf and oil supply: past the winding stance, short of the drawings rack
+	const side = angle + .85;
 	const targets = {
 		door: new Vector3( 9.3, floor + 1.05, -.4 ),
 		canHome: new Vector3( 9.55, floor + .96, -3.65 ),
 		kitHome: new Vector3( 8.1, floor + 1.02, -3.65 ),
 		fill: new Vector3( 10.45, floor + 1.43, -3.65 ),
 		tin: new Vector3( 7.7, floor + .8, -1.8 ),
-		shelf: radial( 1.85, deck + .84, angle + .55 ),
+		shelf: radial( 1.85, deck + .84, side ),
 		panel: radial( 1.34, focal - .25 ),
 		glass: radial( 1.34, focal - .38, angle - .40 ),
 		burner: radial( .16, focal - .15 ),
 		wick: radial( .09, focal - .04 ),
-		fountain: radial( 1.45, deck + 1.0, angle + .55 ),
+		fountain: radial( 1.45, deck + 1.0, side ),
 	};
 	// The store is naturally lit through its existing west window and yard door.
 	B.box( 'stationTimber', 9.3, floor + .83, -3.7, 3.6, .09, .62, timber );
@@ -61,10 +63,10 @@ export function morningServiceProps( ctx, floor, deck, focal, angle ) {
 	colliders.addCylinder( targets.tin.x, targets.tin.z, .26, floor, floor + .7, { tag: 'used-cloth-tin' } );
 	// A narrow shelf avoids the hatch and the walking ring. No new obstacle is
 	// put across the already tight lantern route.
-	B.pushAt( targets.shelf.x, deck, targets.shelf.z, -angle - .55 );
+	B.pushAt( targets.shelf.x, deck, targets.shelf.z, -side );
 	B.box( 'stationTimber', 0, .78, 0, .30, .045, .68, timber );
 	B.pop();
-	return { targets, floor, deck, focal, angle };
+	return { targets, floor, deck, focal, angle, side };
 }
 
 export function createMorningModels( village, layout ) {

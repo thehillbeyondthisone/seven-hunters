@@ -127,6 +127,54 @@ fn beamsInScatter( cam: vec3f, dir: vec3f, dist: f32, density: f32, seaLevel: f3
 
 };
 
+// Share the live axes, colours and burner output with the volume integral.
+// The upper lantern gets a broad spill from the rotating panels. Outside,
+// project the actual dipped pencil plus a much fainter scattered skirt. A
+// lighthouse above a cliff cannot paint a hard stripe on the near shoreline.
+export const beamReceiverModule = new ShaderModule( {
+	name: 'beamReceiver', deps: [ commonModule ], uniforms: block, uniformName: 'beamParams',
+	code: /* wgsl */`
+fn beaconIrradiance( P: vec3f ) -> vec3f {
+	if ( beamParams.count < 0.5 ) { return vec3f( 0.0 ); }
+	let q = P - beamParams.origin;
+	let r2 = dot( q.xz, q.xz );
+	let near = r2 < 25.0;
+	// The lower drum, wall and gallery deck cut off steep downward rays.
+	if ( r2 < 0.42 || ( near && ( q.y < -2.92 || q.y > 2.2 ) ) ||
+		( !near && q.y*q.y > r2 * .1156 ) ) { return vec3f( 0.0 ); }
+	let r = sqrt( r2 );
+	let width = .5 + r * beamParams.spread;
+	let interior = 1.0 - smoothstep( 2.1, 4.8, r );
+	let spill = mix( .105 * r, 1.6, interior );
+	var E = vec3f( 0.0 );
+	for ( var i = 0; i < i32( beamParams.count ); i++ ) {
+		let axis = beamParams.dirs[i];
+		let along = dot( q, axis.xyz );
+		if ( along < .2 * r ) { continue; }
+		let off = q - along * axis.xyz;
+		let d2 = dot( off, off );
+		let core = exp( -.5 * d2 / ( width * width ) );
+		let halo = exp( -.5 * d2 / ( spill * spill ) );
+		// Bound the finite source near the optic and soften the panel edges.
+		let response = mix( ( core + .035 * halo ) * 24.0 / ( 145.0 + width * width ),
+			( 3.0 * core + .48 * halo ) / ( .8 + r2 ), interior ) * smoothstep( .2, .82, along / r );
+		let tint = mix( beamParams.color, beamParams.colors[i].rgb, beamParams.colors[i].w );
+		E += tint * ( axis.w * .00025 * response );
+	}
+	// Project the two diagonal families of the lantern's diamond lattice
+	// at radius 2 m. Each brace crosses one of 16 panes per half-height.
+	if ( r > 2.0 && r < 9.0 ) {
+		let az = 8.0 * atan2( q.z, q.x );
+		let level = PI * q.y * 2.0 / ( 1.4 * r );
+		let bar = min( abs( sin( az + level ) ), abs( sin( az - level ) ) );
+		let occlusion = ( 1.0 - smoothstep( .055, .24, bar ) ) * ( 1.0 - smoothstep( 3.0, 9.0, r ) );
+		E *= 1.0 - .68 * occlusion;
+	}
+	return E;
+}
+`,
+} );
+
 // the haze's transmittance from p to q (both Vector3, y above the sea) at the given density, along the
 // straight path at their mean height (what the far lights' shader does): for the story's visibility gates
 export function hazeTransmittance( p, q, density ) {

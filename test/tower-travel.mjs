@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { fixture, TOWER as T, mobileAction } from './helpers/morning-fixture.mjs';
+import { updateDoor } from '../src/world/flannan/Station.js';
 
 const f = await fixture(), { s, app, player: p, camera, keys, colliders, place, face } = f;
 app.input.keys = keys; // exercise the real modal input cleanup with the fixture's key set
 const at = ( r, a ) => [ Math.cos( a ) * r, Math.sin( a ) * r ];
 const radius = () => Math.hypot( p.position.x, p.position.z );
 const G = T.gallery, lane = ( G.ledgeOuter + G.rail - G.railTube ) / 2;
-for ( const d of f.st.parts.doors ) { d.block.solid = false; d.open = d.target = 1; }
+for ( const d of f.st.parts.doors ) { d.open = d.target = 1; updateDoor( d, 0 ); }
 
 function walk( x, z, dt, blocked = false ) {
 	keys.add( 'KeyW' );
@@ -45,13 +46,13 @@ for ( const fps of [ 30, 60, 120 ] ) {
 
 // A shut gallery door still blocks both sides after the wall collision changes.
 const gallery = f.st.parts.doors.find( d => d.name === 'gallery' );
-gallery.block.solid = true;
+gallery.open = gallery.target = 0; updateDoor( gallery, 0 );
 place( ...[ at( 1.8, T.galleryDoor )[ 0 ], T.deck, at( 1.8, T.galleryDoor )[ 1 ] ] );
 assert.equal( walk( ...at( lane, T.galleryDoor ), 1 / 60, true ), false );
-assert( radius() < 2.2 );
+assert( radius() < 2.4 );
 place( ...[ at( lane, T.galleryDoor )[ 0 ], T.deck, at( lane, T.galleryDoor )[ 1 ] ] );
 assert.equal( walk( ...at( 1.8, T.galleryDoor ), 1 / 60, true ), false );
-assert( radius() > 2.6 );
+assert( radius() > 2.9 );
 console.log( 'PASS shut gallery door blocks passage from inside and outside.' );
 const signalStand = T.signalStand.clone(); colliders.resolveCapsule( signalStand, .3, 1.75, .4 );
 assert( signalStand.distanceTo( T.signalStand ) < 1e-6, 'signal lamp standing point clears the balcony wall and ledge' );
@@ -108,9 +109,12 @@ for ( const up of [ true, false, true, false ] ) {
 	face( item.at );
 	assert.equal( s.interact.pick()?.id, item.id, 'quick journey is selectable at actual stair end' );
 	s.interact.update( 0 );
-	assert.match( p.prompt.detail, /automatically/, 'stair prompt explains that one press handles the walking' );
+	assert.equal( p.prompt.detail, undefined, 'stair prompt leaves the explanation to its confirmation' );
 	assert.equal( mobileAction( app ).target, item.id, 'same journey is offered by mobile action button' );
-	assert.match( mobileAction( app ).detail, /automatically/, 'touch players also see that no manual stair walking is needed' );
+	app.isMobile = true; s.interact.update( 0 );
+	assert.equal( mobileAction( app ).detail, 'Tap to interact', 'touch uses its usual concise action instruction' );
+	assert.doesNotMatch( mobileAction( app ).detail, /Press E/ );
+	app.isMobile = false;
 	departureEye = camera.position.clone(); previousHeight = camera.position.y; goingUp = up; previousFrame = null;
 	const visibleBefore = visibleWalkFrames, wordsBefore = blackWordFrames;
 	// Normal play's coastal safety controller pauses Player.update throughout
@@ -139,17 +143,24 @@ for ( const up of [ true, false, true, false ] ) {
 }
 assert( steps >= 32, 'paced footsteps accompany the visible and hidden parts of both directions' );
 
-// Walking into the lower entrance starts ascent. The crank and hatch share
-// the upper circulation route, so descent requires a fresh action press.
+// Walking into either entrance never starts travel. Both directions require
+// a fresh action press, so wandering or held controls cannot choose a trip.
 const actualGo = travel.go;
 let automatic = null;
 travel.go = up => { automatic = up; return true; };
+const actualChoose = s.ui.choose;
+let choice, chooseDone;
+s.ui.choose = options => {
+	choice = options;
+	s.ui._open();
+	return new Promise( resolve => { chooseDone = value => { s.ui._close(); resolve( value ); }; } );
+};
 const atEntrance = at( 1.35, T.start - .3 );
 place( atEntrance[ 0 ], T.floor, atEntrance[ 1 ] );
 p.yaw = Math.PI - T.start; keys.add( 'KeyW' );
-assert.equal( travel.update(), true ); assert.equal( automatic, true );
+assert.equal( travel.update(), false ); assert.equal( automatic, null );
 automatic = null; s.update( 0 );
-assert.equal( automatic, true, 'morning chapter dispatches the automatic entrance journey' );
+assert.equal( automatic, null, 'morning chapter does not dispatch travel from walking' );
 p.yaw += Math.PI; automatic = null;
 assert.equal( travel.update(), false, 'walking away does not trigger a journey' );
 keys.clear();
@@ -171,8 +182,32 @@ for ( const fps of [ 30, 60, 120 ] ) {
 	automatic = null; keys.add( 'KeyW' );
 	for ( let frame = 0; frame < fps * 2 && automatic === null; frame++ ) { p.update( 1 / fps ); travel.update(); }
 	keys.clear();
-	assert.equal( automatic, up, `${ fps }fps: real collision walking hands ${ up ? 'ascent' : 'descent' } to automatic travel` );
+	assert.equal( automatic, null, `${ fps }fps: walking against the lower threshold never starts ascent` );
+	assert( Math.abs( p.position.y - T.floor ) < .015, 'lower threshold holds the player on the entrance floor' );
 }
+place( travel.bottom.x, travel.bottom.y, travel.bottom.z ); face( s.interact.get( 'towerUp' ).at );
+automatic = null; s.interact.update( 0 );
+assert.equal( s.interact.current.id, 'towerUp', 'the lower entrance offers the deliberate upstairs action' );
+assert.equal( p.prompt.text, 'Stairs to the lantern' );
+f.taps.add( 'KeyE' ); s.interact.update( 0 );
+assert.equal( automatic, null, 'a fresh E or touch action asks before moving the camera' );
+assert( travel.confirming && s.ui.open && ! app.input.enabled, 'confirmation freezes walking and other interactions' );
+assert.equal( choice.title, 'Take the stairs upstairs?' );
+assert.equal( choice.cancel, 'Stay here' );
+assert.match( choice.intro, /automatically/ );
+assert.equal( await travel.confirm( true ), false, 'another E press cannot replace the open confirmation' );
+chooseDone( null ); await Promise.resolve();
+assert.equal( automatic, null, 'Stay here cancels ascent' );
+assert( ! travel.confirming && ! s.ui.open && app.input.enabled, 'cancelling restores normal input' );
+for ( const mobile of [ false, true ] ) {
+	app.isMobile = mobile;
+	s.interact.update( 0 ); f.taps.add( 'KeyE' ); s.interact.update( 0 );
+	assert.equal( automatic, null, 'desktop and touch require their own confirmation' );
+	chooseDone( true ); await Promise.resolve();
+	assert.equal( automatic, true, 'the selected Go upstairs option starts the ascent' );
+	automatic = null;
+}
+app.isMobile = false;
 for ( const fps of [ 30, 60, 120 ] ) {
 	place( travel.top.x, travel.top.y, travel.top.z ); face( s.interact.get( 'towerDown' ).at );
 	automatic = null; keys.add( 'KeyW' ); keys.add( 'KeyE' );
@@ -184,9 +219,15 @@ for ( const fps of [ 30, 60, 120 ] ) {
 place( travel.top.x, travel.top.y, travel.top.z ); face( s.interact.get( 'towerDown' ).at );
 automatic = null; s.interact.update( 0 );
 assert.equal( s.interact.current.id, 'towerDown', 'a deliberate stair target remains selectable' );
+assert.equal( p.prompt.text, 'Stairs to the keepers’ room' );
 f.taps.add( 'KeyE' ); s.interact.update( 0 );
-assert.equal( automatic, false, 'a fresh E or touch action starts the descent' );
+assert.equal( automatic, null, 'a fresh E or touch action asks before descending' );
+assert.equal( choice.title, 'Take the stairs downstairs?' );
+assert.equal( choice.options[ 0 ].label, 'Go downstairs' );
+chooseDone( true ); await Promise.resolve();
+assert.equal( automatic, false, 'Go downstairs starts the descent' );
 travel.go = actualGo;
+s.ui.choose = actualChoose;
 
 // Thresholds prevent free walking into the open hatch when the action is
 // unavailable (pause, looking through equipment, or another task).

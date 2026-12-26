@@ -31,9 +31,9 @@ You are a newly posted lighthouse keeper on Eilean Mòr, a small rocky island of
 - **Tend the lighthouse.** Learn its machinery and carry out the keeper's duties.
 - **Observe your surroundings.** Take in the changing light, sea, and weather.
 - **Read at your own pace.** Discover the story through play and the records you find.
-- **Bring something home.** Use Mary’s six-frame Brownie, keep the later watches through the storm, and hand over the station when relief arrives. The prints are developed ashore.
+- **Photograph the island.** Use Mary’s six-frame Brownie to record the watch.
 
-The local working version follows the completed scene review, with explicit review boundaries before unresolved dialogue and the held ending. For a local chapter review, open [remaining-watches.html](public/remaining-watches.html) with the dev server running. Each review uses a separate save; cut and held source chapters are labelled as legacy reviews. The live browser link above updates on publication.
+The story is still in progress. Normal play pauses at the reconnection and post-storm story boundaries. You can explore individual scenes, including the earlier ending, in [chapter review](https://thehillbeyondthisone.github.io/seven-hunters/remaining-watches.html). Each review uses a separate save.
 
 The first night teaches the lamp, winding and contact with Cate before the
 morning journal. Weather begins on day two: instruments first, then a daylight
@@ -42,11 +42,13 @@ balcony lesson with generous standing and viewing areas. The
 
 The game takes inspiration from *Firewatch* in its atmosphere, exploration, and focus on the experience of a solitary job.
 
-## Local story review — 1 November 2026
+Press **B** or open **Papers** for your pocket watch, notes and folding chart. See [A watch on Eilean Mòr](docs/STATION-LIFE.md) for a route through the new weather, lighting, sound and keeper interactions.
 
-The local working tree now follows the completed scene review: a practical boat handover, paper sheets without scrolling, guided first-contact shutter work, rope-secured gates, a foggy tramway return, a guaranteed smoke observation, a supported chair photograph and the scope-assisted storm impact. The first-night and later islet-light arc is cut, along with the moving service-lantern beat.
+## Story progress
 
-The original confession and ending remain available as labelled legacy reviews. Normal revised play stops at the unresolved reconnection and post-storm story boundaries; it does not invent the missing middle or proceed to the held ending. The user-supplied stings, morning music and paper-writing recordings are still pending. See [implementation and verification](docs/REVIEW-IMPLEMENTATION.md).
+The revised watch includes a practical boat handover, paper sheets without scrolling, story-led first contact, rope-secured gates, a foggy tramway return, a guaranteed smoke observation, a supported chair photograph and the scope-assisted storm impact.
+
+Some sound cues, morning music and paper-writing recordings are still pending. See [implementation and verification](docs/REVIEW-IMPLEMENTATION.md).
 
 ## A look around
 
@@ -66,7 +68,7 @@ The original confession and ending remain available as labelled legacy reviews. 
 
 1. Open **[Play Seven Hunters](https://thehillbeyondthisone.github.io/seven-hunters/)** in a browser with WebGPU enabled. Phones and tablets automatically show touch controls; landscape gives you the clearest view.
 2. Let the first load finish. Shader preparation can take a minute or more on some machines. Fresh arrivals prepare the opening scene first, then warm the remaining station shaders during the boat crossing. Continuing an onshore watch prepares the whole scene before play.
-3. Tap or click to begin, then hear the practical handover. **Next remark** on touch or **Enter** on desktop advances one remark. **Read papers** or **B** opens your packet and pauses the approach. After the handover, **Go to landing** / **Enter** finishes the approach; **Step ashore** / **Enter** leaves the boat.
+3. Tap or click to begin, then hear the practical handover. **Next remark** on touch or any ordinary key on desktop advances one remark. **Read papers** or **B** opens your packet and pauses the approach. After the handover, **Go to landing** / **Enter** finishes the approach; **Step ashore** / **Enter** leaves the boat.
 4. Follow the in-game instructions. Small objective markers help you find the next task; arrows point toward it when it is off screen.
 5. Look at an object and tap its named action button on mobile, or use **E** on desktop. Hold the action button (or **E**) for tasks that ask you to keep it pressed.
 
@@ -80,17 +82,19 @@ water, reach nearby rungs or shallow footing quickly; hold the named climbing
 action to recover. The storm lantern goes out on immersion. Death offers
 **Retry from safety**, restoring the last safe watch checkpoint.
 
-To travel between lighthouse levels, look at the bottom of the spiral stair or the open end of the lantern hatch and use **E** (or the named touch action). One press walks the stairs automatically. Walking into the lower entrance also starts the climb; descending always requires a fresh press, so approaching the winding crank cannot take you downstairs. Each journey takes 5.6 seconds, following the first and last treads with gentle camera motion and footsteps. A fade covers the long middle climb. You never need to steer along the spiral or hatch steps. Approach the telescope on its sill to take it; its prompt stays out of the stair arrival. The driving-weight lesson is viewed down through the hatch from the lantern floor.
+To travel between lighthouse levels, look at the bottom of the spiral stair or the open end of the lantern hatch and use **E** (or the named touch action). Choose **Go upstairs/downstairs** to confirm, or **Stay here** to cancel. Holding the interaction key or walking into either entrance leaves you on that floor. Each confirmed journey takes 5.6 seconds, following the first and last treads with gentle camera motion and footsteps. A fade covers the long middle climb. You never need to steer along the spiral or hatch steps. Approach the telescope on its sill to take it; its prompt stays out of the stair arrival. The driving-weight lesson is viewed down through the hatch from the lantern floor.
 
 After unpacking, examine the Brownie and take it from the desk. **C** raises or puts away the camera; hold **E** to expose a daylight view, release it, then hold **E** again to wind the film. On touch devices use **Tools → Brownie** and the named action. Its one six-frame roll stays with you through the watch and is developed ashore.
 
 To replay a cutscene without reloading the island, open the **backtick (`) debug menu → Replay cutscenes**. First look back, First lighting, and The driving weight can be replayed while ashore. **Continue / Esc** returns to your current watch with its position, time, apparatus and progress restored.
 
+To identify an unfamiliar sound, open **Debug → Sound sources** and switch sources off individually. Glazing wind, machinery, fitting rattles, winter birds, recorded wind, sea and music can be isolated. **Restore all sources** restores the mix; these choices last only for this session.
+
 The added stair gates have been removed; the existing hatch handrails remain. This travel flow applies to the normal desktop/touch story; the separate experimental VR exploration preview retains its location controls.
 
 **Camera bob** is optional: Settings (H) → Camera → View, or Camera bob in the touch pause menu. The choice is saved on this device and controls walking bob and tower head motion. Reduced-motion devices start with it off; the stair journey retains its smooth movement without head bob.
 
-Holding the balcony rail is a continuous lookout and does not jump the clock to the next duty. Use the chair or stool when you deliberately want to wait. During Morse dialogue, **Space** or the mobile **Finish message** button reveals the full current message or finishes sending your chosen reply. Each reply still needs to be chosen, and the next message starts from the beginning.
+Holding the balcony rail is a continuous lookout and does not jump the clock to the next duty. Use the chair or stool when you deliberately want to wait. Signal conversations keep the coastline and water in view, with captions and compact reply choices. Incoming flashes read as words; choose your reply and the keeper sends it automatically. There is no required Morse practice. **Space** or the mobile **Finish message** button completes only the current message; the next message starts from the beginning. Saves made during the former shutter lesson resume the selected reply automatically.
 
 Outside at night, put out the storm lantern with **L** (or Tools · Lantern) and let your eyes adjust for about five seconds: the landscape and faint stars gradually become clearer. Relighting the lantern quickly removes the effect. After the two-hour rest, you wake with your storm lantern lit and in hand.
 
@@ -136,7 +140,7 @@ physical touch/audio still need device testing; browser checks verify the interf
 
 - **WebGPU support is required.** Browser version, operating system, GPU, and driver all affect availability. Hardware acceleration should be enabled. WebGPU-enabled Safari may also work; support is not certified across all browser/device combinations.
 - **Desktop uses keyboard and mouse.** Phones and tablets select touch controls automatically. Sustained mobile performance is not established.
-- **A capable GPU helps.** Dynamic resolution can reduce rendering resolution on slower machines. Use **H** to adjust graphics settings if play is sluggish.
+- **A capable GPU helps.** If the graphics card cannot hold 60 frames a second, the game lowers its rendering resolution by itself. Use **H**, then **Performance**, to turn that off or adjust other graphics settings.
 - **If loading fails,** check the displayed error, update the browser and graphics driver, and try Chrome or Edge with hardware acceleration enabled. If reporting a bug, include the browser, GPU, error text, and where it occurred.
 - **Saves are local to your browser.** Clearing site storage can erase them; private browsing and another computer may not retain the same progress.
 

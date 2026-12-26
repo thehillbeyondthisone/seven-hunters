@@ -140,7 +140,7 @@ export class WeatherObservations {
 			when: () => this.seaView() && this.clearForPrompt( this.seaTarget ), text: () => this.seaObscured() ? 'Observe the fog over the sea' : 'Observe the sea', detail: () => this.seaObscured() ? 'Hold E to note that the sea state cannot be judged' : 'Hold E while looking out over open water; you can look around', hold: 4, progress: () => Math.min( 1, ( this.seaObscured() ? this.fogSeaElapsed : this.sampler.elapsed ) / 4 ),
 			onHold: dt => this.holdSea( dt ), onRelease: () => this.releaseSea() } );
 		I.add( { id: 'galleryRail', at: () => this.bayTarget(), reach: 2.5, size: .5, aimDegrees: 80, debugZones,
-			when: () => ! this.due && this.available() && ! this.s.keeper?.goal() && this.outwardView(),
+			when: () => this.s.app.input.down( 'KeyE' ) && ! this.due && this.available() && ! this.s.keeper?.goal() && this.outwardView(),
 			// A continuous lookout, with no completed task or jump to the next duty.
 			// Deliberate waiting remains at the chair and stool inside the station.
 			text: 'Hold the rail and look out', detail: 'Release to move on', hold: Infinity, hideProgress: true } );

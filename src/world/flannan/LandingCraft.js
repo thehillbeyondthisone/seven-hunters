@@ -1,8 +1,9 @@
 import { Vector3 } from '../../engine/index.js';
-import { Part } from '../village/GeoBuilder.js';
+import { Part, slabPart } from '../village/GeoBuilder.js';
 import { buildRockGeometry } from '../terrain/RockGeometry.js';
 import { lin, HARD, WOOD, ropeCoil } from '../Props.js';
 import { mulberry32 } from '../../util/Noise.js';
+import { LANDING_RAIL_WEAR, landingRailFinish } from './StationMaterials.js';
 
 // East landing photographs: tilted, fractured grey bedrock and small cast
 // platforms perched on shelves. Individual rocks/fittings are reconstruction.
@@ -30,7 +31,7 @@ export function dressEastLanding( ctx, L, at ) {
 	const { B, terrain, colliders } = ctx, random = mulberry32( 19010103 ), y = L.stage.y;
 	const stone = lin( 0x707b7a );
 	const iron = { tint: lin( 0x343b3a ), data: HARD( .31, .23, .58, .5 ) };
-	const concrete = { tint: lin( 0x858c85 ), data: [ .29, 0, 0, 0 ] };
+	const concrete = lin( 0x7d847e );
 	const rock = ( x, floor, z, w, h, d, yaw = 0, lean = .2 ) => {
 		B.part( 'landingRock', rockPart( w, h, d, random ), x, floor + h * .43, z,
 			{ ry: yaw, rz: lean, tint: stone.map( v => v * ( .85 + random() * .22 ) ), data: [ random(), 0, 0, 0 ] } );
@@ -90,29 +91,44 @@ export function dressEastLanding( ctx, L, at ) {
 	}
 	for ( let i = 0; i < 11; i ++ ) {
 		const h = y - i * .24, x = 7.38 + i * .28;
-		// Full-depth cast steps meet the seabed and overlap the stage at their
-		// head. Thin individual treads left the entire stair floating over water.
-		const bottom = -3.7;
-		B.box( 'landingConcrete', x, ( h + bottom ) / 2, -2.55, .31, h - bottom, 1.12, concrete );
+		// The full-depth steps still overlap. Break the exposed tread edges with
+		// a small bevel that varies from one casting to the next.
+		const left = x - .155, right = x + .155, bottom = -3.7;
+		const bevel = .018 + random() * .014;
+		const profile = [ [ left, bottom ], [ right, bottom ], [ right, h - bevel ], [ right - bevel, h ], [ left, h ] ];
+		const step = slabPart( profile.map( ( [ a, b ] ) => new Vector3( a, b, -1.99 ) ), 1.12 );
+		// Landing-local coordinates locate wear across the tread and along the nosing.
+		for ( let v = 0; v < step.p.length / 3; v ++ ) {
+			step.uv[ v * 2 ] = step.p[ v * 3 ];
+			step.uv[ v * 2 + 1 ] = step.p[ v * 3 + 2 ] + 2.55;
+		}
+		B.part( 'landingConcrete', step, 0, 0, 0, { tint: concrete, data: [ .29, 8, h, right ] } );
 		colliders.addBox( B.toWorld( x, h-.15, -2.55 ), new Vector3( .155, .15, .56 ), Math.atan2( -L.dir[1], L.dir[0] ),
 			{ walkable: true, solid: false, tag: 'landingAccess' } );
 	}
 	// Continue the stage rail down the exposed side of the water stair.
+	const railPost = ( x, h, z, size, seed ) => {
+		const shoe = landingRailFinish( iron.tint, seed, LANDING_RAIL_WEAR.foot );
+		const shaft = landingRailFinish( iron.tint, seed, LANDING_RAIL_WEAR.post, h );
+		B.box( 'hard', x, h + .03, z, size, .055, size, shoe );
+		B.rod( 'hard', [ x, h, z ], [ x, h + .98, z ], .025, .025, { segs: 8, ...shaft } );
+	};
+	const railSpan = ( from, to, seed ) => {
+		const length = Math.hypot( to[0] - from[0], to[1] - from[1], to[2] - from[2] );
+		const grip = landingRailFinish( iron.tint, seed, LANDING_RAIL_WEAR.grip, length );
+		B.rod( 'hard', from, to, .025, .025, { segs: 8, ...grip } );
+	};
 	const rail = [];
 	for ( const i of [ 0, 5, 10 ] ) {
 		const x = 7.38 + i * .28, h = y - i * .24, z = -3.08;
-		B.box( 'hard', x, h + .03, z, .15, .055, .15, iron );
-		B.rod( 'hard', [ x, h, z ], [ x, h + .98, z ], .025, .025, { segs: 8, ...iron } );
-		rail.push( new Vector3( x, h + .98, z ) );
+		railPost( x, h, z, .15, .41 + i * .29 );
+		rail.push( [ x, h + .98, z ] );
 	}
-	B.rod( 'hard', [ 6.3, y + .98, -3.07 ], rail[0].toArray(), .025, .025, { segs: 8, ...iron } );
-	for ( let i = 1; i < rail.length; i ++ ) B.rod( 'hard', rail[i-1].toArray(), rail[i].toArray(), .025, .025, { segs: 8, ...iron } );
+	railSpan( [ 6.3, y + .98, -3.07 ], rail[0], .47 );
+	for ( let i = 1; i < rail.length; i ++ ) railSpan( rail[i-1], rail[i], .75 + i * .69 );
 	// A return handrail frames the first step without fencing off the approach.
-	for ( const x of [ 2.0, 4.15, 6.3 ] ) {
-		B.box( 'hard', x, y + .03, -3.07, .19, .055, .19, iron );
-		B.rod( 'hard', [ x, y, -3.07 ], [ x, y + .98, -3.07 ], .025, .025, { segs: 8, ...iron } );
-	}
-	B.rod( 'hard', [ 2.0, y + .98, -3.07 ], [ 6.3, y + .98, -3.07 ], .025, .025, { segs: 8, ...iron } );
+	for ( const x of [ 2.0, 4.15, 6.3 ] ) railPost( x, y, -3.07, .19, x * .26 );
+	railSpan( [ 2.0, y + .98, -3.07 ], [ 6.3, y + .98, -3.07 ], .31 );
 	for ( const z of [ .85, 1.43 ] ) {
 		B.rod( 'hard', [ 7.73, y-.12, z ], [ 7.73, y+.7, z ], .025, .025, { segs: 8, ...iron } );
 		B.rod( 'hard', [ 7.73, y+.7, z ], [ 7.23, y+.7, z ], .025, .025, { segs: 8, ...iron } );

@@ -46,6 +46,7 @@ export class Terrain {
 			rangeFactor,
 			prefix: 'terrainLod',
 			stitchEdges: true,
+			referenceFov: 60,
 		} );
 
 		// optional wetness from the shore system: { modules: [ ... ], code: WGSL defining
@@ -558,6 +559,26 @@ const TERRAIN_SURFACE = /* wgsl */`
 		// grass creeping onto the trail, a grassy strip between the two worn ruts
 		let creep = smoothstep( 0.45, 0.7, dN.y + ( dF.y - 0.45 ) * 0.5 ) * smoothstep( 0.9, 0.5, sp.y );
 		dirt = mix( dirt, lawn, creep * 0.8 );
+		// Flannan's worn tracks expose compacted fines and small mineral chips,
+		// rather than the warm, loose forest soil used by the tropical setting.
+		// Existing metre-mapped grit fields carry the same chips through colour,
+		// relief and roughness. Sub-pixel chips fade before they can sparkle.
+		let pathFootprint = max( length( dpx.xz ), length( dpy.xz ) );
+		let pathChipFade = 1.0 - smoothstep( .012, .045, pathFootprint );
+		let pathGritFade = 1.0 - smoothstep( .003, .012, pathFootprint );
+		let pathChips = smoothstep( .55, .75, dN.z ) * pathChipFade;
+		let pathGrit = smoothstep( .53, .69, dF.z ) * pathGritFade;
+		let compact = smoothstep( .4, .9, sp.y ) * ( .7 + dM.w * .3 );
+		// Damp organic fines sit between the aggregate; no glossy water is
+		// invented here. Actual rain and surface films are applied by weather.
+		let pathFines = ( 1.0 - pathChips ) * smoothstep( .35, .66, dM.y + ( dN.y - .4 ) * .35 );
+		var maritimeDirt = mix( ${ S( .34, .31, .25 ) }, ${ S( .47, .43, .35 ) }, dM.w );
+		maritimeDirt *= ( .95 + ( dN.y - .4 ) * .2 ) * ( 1.0 - pathFines * .13 );
+		let pathMineral = mix( ${ S( .38, .39, .37 ) }, ${ S( .60, .58, .53 ) }, dM.x );
+		maritimeDirt = mix( maritimeDirt, pathMineral, pathChips * ( .55 + compact * .35 ) );
+		maritimeDirt = mix( maritimeDirt, pathMineral * .94, pathGrit * .28 );
+		maritimeDirt = mix( maritimeDirt, lawn, creep * .8 );
+		dirt = mix( dirt, maritimeDirt, mat.maritime );
 
 		// ---- combine
 		let meadowW = ( 1.0 - jungleW ) * ( 1.0 - pathW ) * notRock * ( 1.0 - sandW ) * landW * ( 1.0 - screeW );
@@ -638,7 +659,8 @@ const TERRAIN_SURFACE = /* wgsl */`
 
 		// ---- roughness
 		var rough = mix( 0.88, 0.93, sandW );
-		rough = mix( rough, 0.9, pathW );
+		let pathRough = mix( .94 - compact * .09, .9, pathChips ) - pathFines * .035;
+		rough = mix( rough, mix( .9, pathRough, mat.maritime ), pathW );
 		rough = mix( rough, rockRough, rockW );
 		// wet sand has a film of water: glossy while fresh, satin as it drains
 		rough = mix( rough, mix( 0.42, 0.16, wet ), wetK );
@@ -661,7 +683,8 @@ const TERRAIN_SURFACE = /* wgsl */`
 		groundH = dN.y * .012 + dF.y * .003 + maritimeClump * .014;
 #endif
 		let screeH = dN.z * 0.04 + dM.x * 0.06;
-		let dirtH = dN.z * 0.012 + dN.y * 0.01;
+		let dirtH = mix( dN.z * 0.012 + dN.y * 0.01,
+			dN.y * .006 + pathChips * .009 + pathGrit * .002 - pathFines * .002, mat.maritime );
 		var hd = mix( mix( groundH, screeH, screeW ), dirtH, pathW );
 		hd = mix( hd, sandH + seabedH, max( sandW, underW * notRock ) );
 		hd = mix( hd, rockHd, rockW );
@@ -675,6 +698,9 @@ const TERRAIN_SURFACE = /* wgsl */`
 #if MARITIME_TURF
 		aoDetail = mix( aoDetail, .92 + maritimeClump * .08, meadowW );
 #endif
+		// Fine earth occludes the shallow gaps beside raised aggregate. Keep it
+		// local to the worn surface so the short turf retains its softer value.
+		aoDetail *= 1.0 - pathFines * pathChips * pathW * mat.maritime * .09;
 		outAO = nr.w * aoDetail * ( 1.0 - seagrassW * 0.3 ) * ( 1.0 - rubbleW * smoothstep( 0.55, 0.2, dN.x ) * 0.35 )
 			* mix( 1.0, smoothstep( 0.15, 0.6, canopyH ) * 0.6 + 0.4, canopyW );
 
@@ -688,5 +714,8 @@ const TERRAIN_SURFACE = /* wgsl */`
 	s.albedo = albedoOut;
 	s.roughness = outRough;
 	s.normal = outN;
+	// Displaced terrain starts from an up-facing grid. Preserve the macro
+	// heightfield normal for rain incidence and geometric shadow offsets.
+	s.geometricNormal = N0;
 	s.ao = sat( outAO );
 `;

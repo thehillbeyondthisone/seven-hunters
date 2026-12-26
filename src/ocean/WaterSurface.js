@@ -109,6 +109,22 @@ fn waterSurfaceSafeDisplacement( d: vec3f, depth: f32, amplitude: f32, safe: f32
 
 	}
 
+	// A height (m) the surface never reaches, for deciding that no water can be in view (WaterGate).
+	// Generous on purpose: too high only costs a skipped shortcut, too low would lose the seabed.
+	// Every term of waterSurfaceVertex that can raise y: wind sea and swell, surf and run-up, wake,
+	// the landings' surge and rogue wave. The solved extreme sea has no useful limit.
+	highest( seaLevel ) {
+
+		if ( this.extremeSea && this.extremeSea.active ) return Infinity;
+		const shore = this.shore ? 3 * Math.abs( this.shore.amplitude.value ) * Math.max( 1, this.shore.runup.value ) : 0;
+		const c = this.coastal, surge = c ? ( 0.5 + 4 * c.strength ) * 1.25 + 0.8 * c.rogue + 0.1 : 0;
+		// 10 m per unit of amplitude holds the storm spectrum (6 to 7 m measured); a rougher one from the
+		// settings panel raises it, a calmer one keeps it
+		const waves = 10 * Math.max( 1, this.fft.relativeHeight || 1 );
+		return seaLevel + 5 + waves * Math.abs( this.amplitude.value ) + shore + surge;
+
+	}
+
 	// the composed module (see the header); built once, when first needed by a shader
 	get module() {
 
@@ -206,7 +222,11 @@ ${ SH ? /* wgsl */`
 		// it would end short of the front and follow the triangles)
 		shoreFoam = sw.foam;
 		surfMask = vec2f( sw.face, sw.roller );
-		swashLevel = sw.swashLevel;
+		// Only lift the mesh where the run-up can reach, retaining the small
+		// overshoot needed by the fragment's exact leading-edge clip. Lifting
+		// dry inland vertices to ground - 0.1 made coarse water triangles cut
+		// through hills and appear as reflective polygons through the scope.
+		swashLevel = select( -1e4, sw.swashLevel, sw.inland < sw.runup + SHORE_SWASH_OVERSHOOT );
 	}` : '' }
 ${ WK ? '	extra += wakeDisplacement( worldXZ );' : '' }
 

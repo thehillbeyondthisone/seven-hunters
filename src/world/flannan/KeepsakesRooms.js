@@ -2,7 +2,7 @@ import { Vector3, Color } from '../../engine/index.js';
 import { lin, WOOD, HARD } from '../Props.js';
 import { keeperTable, keeperChair } from './InteriorCraft.js';
 import { stationCraft } from './StationCraft.js';
-import { roomCraft } from './RoomCraft.js';
+import { bedroomBelongings } from './BedroomBelongings.js';
 import { bedroomWindowLinings } from './BedroomWindows.js';
 
 // Authored interiors within the existing house footprint, not a recovered room plan.
@@ -25,12 +25,13 @@ export function keepsakesRooms(ctx,parts,F,ceiling,makeDoor){
 		B.box('stationTimber',x,F+.3,.1,1.7,.15,2.1,wood);B.box('hard',x,F+.46,.1,1.58,.22,2,{tint:lin(0xa2a394),data:HARD(.7,0,0,.9)});
 		for(const z of [-.95,1.15])B.box('stationTimber',x,F+.65,z,1.75,.6,.07,wood);
 		colliders.addBox(new Vector3(x,F+.4,.1),new Vector3(.88,.4,1.1),0,{tag:'furniture'});
-		keeperTable(B,x-1.3,F,4.75,1.3,.65,.75,0,.6,true);keeperChair(B,x-1.3,F,3.9,0,.6);
-		colliders.addBox(new Vector3(x-1.3,F+.4,4.75),new Vector3(.65,.4,.33),0,{tag:'furniture'});
-		roomCraft(B,'foldedCloth',x-1.5,F+.8,4.75);B.box('stationTimber',x-.95,F+.8,4.75,.25,.055,.33,{tint:lin(0x565343),data:WOOD(.6,.1)});
-		for(const dx of [-.14,.14])B.box('hard',x+dx,F+.12,1.5,.18,.24,.35,{tint:lin(0x3d3530),data:HARD(.7,0,0,.8)});
-		// Cool window bounce follows an actual open reveal in each room.
 		const westRoom=x < -15;
+		// The closed drawer faces its chair. The reader pulled his seat back.
+		keeperTable(B,x-1.3,F,4.75,1.3,.65,.75,Math.PI,.6,true);
+		keeperChair(B,x-1.3,F,westRoom?3.75:3.96,Math.PI+(westRoom?-.25:.04),.6);
+		colliders.addBox(new Vector3(x-1.3,F+.4,4.75),new Vector3(.65,.4,.33),0,{tag:'furniture'});
+		bedroomBelongings(B,x,F,westRoom);
+		// Cool window bounce follows an actual open reveal in each room.
 		lights.push({position:new Vector3(westRoom ? -18.4 : -14.5,F+1.6,westRoom ? 5.3 : -1.1),dir:new Vector3(0,-.2,westRoom ? -1 : 1).normalize(),color:new Color(.8,.88,1),intensity:2.5,range:7,kind:'daylight',day:true});
 	}
 	parts.keepsakes={secondDoor:new Vector3(-15.3,F+1,2.6),belongings:new Vector3(-19.8,F+.85,4.75),tools:new Vector3(10.6,F+.85,-3.7)};

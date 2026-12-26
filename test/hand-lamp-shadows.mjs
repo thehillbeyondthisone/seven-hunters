@@ -72,6 +72,26 @@ light.on = false; await draw();
 assert.equal( shadow.stats.passes, 0 ); assert.equal( handLampShadowParams.fields.enabled.value, 0, 'extinguished lights submit no maps and leave no stale shadow state' );
 light.on = true; light.position.x = 0; await draw(); assert.equal( shadow.stats.passes, 6, 'relighting refreshes all faces' );
 
+// Compiling passes do not contain caster depths. A stationary lamp must retry
+// after warmup or a skipped async pipeline, without waiting for the story clock
+// to advance or the player to move the lantern.
+renderer.precompiling = true; shadow.valid = false; await draw();
+assert.equal( shadow.valid, false, 'pipeline warmup cannot validate an empty atlas' );
+assert.equal( handLampShadowParams.fields.enabled.value, 0 );
+renderer.precompiling = false; await draw();
+assert.equal( shadow.valid, true );
+GPU.syncPipelines = false; renderer.syncPipelines = false;
+material.vertex += '\n// async shadow cache regression\n'; material.needsUpdate = true;
+const skipsBefore = renderer.pipelineSkips;
+await draw();
+assert.ok( renderer.pipelineSkips > skipsBefore, 'the fixture actually skips an unready depth pipeline' );
+assert.equal( shadow.valid, false, 'a partial caster atlas is never cached' );
+assert.equal( handLampShadowParams.fields.enabled.value, 0, 'incomplete depths never reach surface or volume lighting' );
+await GPU.pipelinesReady();
+assert.ok( centre( await draw(), 5 ) < 10, 'the motionless source refreshes once the pipeline is ready' );
+assert.equal( shadow.valid, true ); assert.equal( shadow.stats.passes, 6 );
+GPU.syncPipelines = true; renderer.syncPipelines = true;
+
 // A distant material batch must not be submitted in full six times. Put the
 // nearby cube in the middle of the source index buffer, so sharing/overwriting
 // the main index buffer would erase its shadow and fail this check.
@@ -103,7 +123,7 @@ const surface = new RenderTarget( 193, 129, { colors: ['rgba8unorm'] } );
 const shade = new FullscreenPass( { modules: [ localLightsModule ], colorFormats: ['rgba8unorm'], defines: { LOCAL_LIGHTS_CHEAP: 1 }, code: /* wgsl */`
 fn fragment( in: FSIn ) -> vec4f {
 	let P = vec3f( ( in.uv.x - .5 ) * 4.0, ( .5 - in.uv.y ) * 3.0, -3.0 ); let N = vec3f(0,0,1);
-	var acc: LightAccum; hookLocalLights( defaultSurface( N ), P, N, N, &acc );
+	var acc: LightAccum; hookLocalLights( defaultSurface( N ), P, N, N, N, &acc );
 	return vec4f( acc.directDiffuse, 1.0 );
 }` } );
 async function wall() {

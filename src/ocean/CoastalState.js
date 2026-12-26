@@ -29,7 +29,11 @@ export function coastalSample( site, time, strength, x, z, rogue = 0 ) {
 	const draining = phase > .26;
 	const speed = Math.min( 9, Math.min( 9, amplitude * .9 ) * pulse * mask
 		+ Math.min( 9, rogueAmplitude * .9 ) * pulse * rogueMask ) * ( draining ? .75 : -1 );
-	const foam = pulse * Math.max( mask, rogueMask * rogueWeight );
+	// Aerated backwash outlives the surge, particularly in the edges of
+	// the cutting. It never contributes to height, flow or player safety.
+	const tail = smooth( .13, .35, phase ) * ( 1 - smooth( .39, .89, phase ) );
+	const pockets = .22 + .18 * smooth( .14, .44, across / site.width );
+	const foam = Math.max( pulse, tail * pockets * clamp( amplitude * .45 ) ) * Math.max( mask, rogueMask * rogueWeight );
 	return { height, flowX: site.dx * speed, flowZ: site.dz * speed, phase, wave, foam, mask, draining };
 }
 export class CoastalState {
@@ -50,7 +54,9 @@ export class CoastalState {
 		let best = { height: 0, flowX: 0, flowZ: 0, foam: 0, phase: 0, mask: 0, draining: false, site: null };
 		for ( const site of this.sites ) {
 			const q = coastalSample( site, time, strength, position.x, position.z, site.name === 'west' ? rogue : 0 );
+			const foam = Math.max( q.foam, best.foam );
 			if ( q.height > best.height ) best = { ...q, site: site.name };
+			best.foam = foam;
 		}
 		return { ...best, surfaceHeight: level + best.height, washDepth: Math.max( 0, level + best.height - ground ) };
 	}

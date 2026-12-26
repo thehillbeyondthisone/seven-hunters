@@ -28,8 +28,10 @@ lamp.update( 0, camera, { colliders } );
 assert.ok( lamp.lightPosition.x < .2, 'approaching a wall retracts the flame to the player side' );
 assert.ok( lamp.group.position.clone().sub( freeModel ).distanceTo( lamp.lightPosition.clone().sub( freePosition ) ) < 1e-8, 'the visible model follows the corrected source' );
 lamp.lit = false; lamp.update( .5, camera );
+assert.ok( lamp.carried && ! lamp.group.visible, 'extinguished lantern stays packed and owned' );
 assert.equal( lamp.glow, 0 ); updateHandLampLight( light, lamp, null, .1 ); assert.equal( light.on, false );
 lamp.lit = true; lamp.update( 2, camera );
+assert.ok( lamp.group.visible, 'relighting brings the lantern back' );
 updateHandLampLight( light, lamp, { min: [-4,0,-4], max: [4,3,4] }, .05 );
 assert.ok( light.boost > 0 && light.boost < 1, 'shelter brightness blends through doorways' );
 
@@ -44,7 +46,7 @@ fn fragment( in: FSIn ) -> vec4f {
 	let P = vec3f( ( in.uv.x * 2.0 - 1.0 ) * 7.0, ( 1.0 - in.uv.y * 2.0 ) * 7.0, -1.0 );
 	let N = vec3f( 0.0, 0.0, 1.0 );
 	var acc: LightAccum;
-	hookLocalLights( defaultSurface( N ), P, N, N, &acc );
+	hookLocalLights( defaultSurface( N ), P, N, N, N, &acc );
 	return vec4f( acc.directDiffuse, 1.0 );
 }` } );
 async function draw() {

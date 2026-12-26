@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SEA_WEATHER, SeaWeatherState, weatherCycleAt, configureSeaPreview } from '../src/weather/SeaWeatherState.js';
-import { buildCliffSites, cliffPulse } from '../src/ocean/CliffImpact.js';
+import { buildCliffSites, cliffPulse, cliffSet } from '../src/ocean/CliffImpact.js';
+import { CoastalState, COAST_PERIOD } from '../src/ocean/CoastalState.js';
+import { WetBoots } from '../src/weather/WetBoots.js';
 import { stationShelter } from '../src/weather/SeaWeather.js';
 import { TOWER } from '../src/world/flannan/Station.js';
 import { CliffSurge } from '../src/ocean/CliffSurge.js';
@@ -47,6 +49,30 @@ assert.ok( ! stationShelter( { x: 3.2, y: TOWER.deck + 1.62, z: 0 } ) );
 assert.ok( ! stationShelter( { x: - 5, y: 86, z: 2 } ), 'roof is exposed' );
 console.log( 'ok shelter: workroom, lantern, exposed walkway and roof' );
 
+const boots = new WetBoots( { modules: [], surface: '' }, new ShaderModule( { name: 'testWeather' } ) );
+const walker = { grounded: true, mode: 'walk', stepDist: .56, position: { x: 1.74, z: 4.55, y: TOWER.floor } };
+boots.update( .016, walker, 1, false, 1 );
+for ( let i = 0; i < 3; i++ ) {
+	walker.position.x -= .62; walker.stepDist = 0;
+	boots.update( .016, walker, 1, true, 0 );
+	walker.stepDist = .56;
+	boots.update( .016, walker, 1, true, 0 );
+}
+const bootCount = () => boots.params.fields.activeCount.value;
+assert.equal( bootCount(), 3, 'wet prints match the real walk stride resets' );
+assert.ok( boots.marks[ 0 ].y < 4.55 && boots.marks[ 1 ].y > 4.55, 'left and right alternate' );
+assert.ok( Math.abs( boots.marks[ 0 ].z ) > Math.abs( boots.marks[ 1 ].z ), 'water transfers to the floor with each step' );
+boots.update( 0, walker, 1, true, 1 );
+assert.equal( bootCount(), 3 );
+walker.position.x -= 10; walker.stepDist = 0;
+boots.update( .1, walker, 1, true, 0 );
+assert.equal( bootCount(), 3, 'no mark on teleport' );
+for ( let i = 0; i < 1200; i++ ) boots.update( .1, walker, 0, true, 0 );
+assert.equal( bootCount(), 0, 'boot marks dry out' );
+boots.reset();
+assert.equal( boots.params.fields.threshold.value, 0 );
+console.log( 'ok bootprints follow wet grounded steps, dry and reset' );
+
 globalThis.fetch = async ( url ) => new Response( readFileSync( new URL( '../public/terrain/flannan/' + String( url ).split( '/' ).pop(), import.meta.url ) ) );
 const { loadFlannanData } = await import( '../src/world/flannan/FlannanData.js' );
 const { FlannanTerrainData } = await import( '../src/world/flannan/FlannanTerrain.js' );
@@ -69,6 +95,8 @@ assert.equal( cliffPulse( 0, 0, 14 ), 0 );
 assert.ok( cliffPulse( 1.2, 0, 14 ) > 0.95 );
 assert.equal( cliffPulse( 7, 0, 14 ), 0 );
 assert.ok( Math.abs( cliffPulse( 15.2, 0, 14 ) - cliffPulse( 1.2, 0, 14 ) ) < 1e-6 );
+assert.ok( cliffSet( 3 * 14, 0, 14 ) > cliffSet( 14, 0, 14 ) * 2, 'larger sets rise beyond nearby crests' );
+assert.ok( Number.isFinite( cliffSet( 0, -2.6, 14 ) ), 'negative launch phases wrap safely' );
 console.log( `ok cliff surf: ${ sites.length } terrain-derived sites, west geo, exposure and timed impact envelope` );
 
 let requests = 0, impacts = 0;
@@ -86,3 +114,14 @@ const beforeJump = impacts; G.time.value = 1000;
 surge.update( 1 / 60, camera, { surf: 1 } );
 assert.equal( impacts, beforeJump, 'camera/review time jumps do not replay old impact sounds' );
 console.log( 'ok cliff integration: bounded emission, shared impact timing and discontinuity handling' );
+const coast = new CoastalState( T ), stage = coast.sites[ 1 ];
+const receding = coast.sample( stage, { time: COAST_PERIOD * .58 - stage.phase, strength: 1.5 } );
+assert.ok( receding.foam > .08 && receding.height === 0 && receding.washDepth === 0, 'whitewater lingers without extra collision' );
+surge.coastal = coast;
+coast.load( { time: COAST_PERIOD * 1.13 - stage.phase, strength: 1.5 } );
+requests = 0;
+surge.landingSpray( camera.position, .04 );
+assert.equal( requests, 2, 'nearby landing crest throws spray and mist' );
+surge.landingSpray( new Vector3( 1000, 0, 1000 ), .04 );
+assert.equal( requests, 2, 'distant landing emitters are culled' );
+console.log( 'ok landing foam residue and bounded spindrift' );

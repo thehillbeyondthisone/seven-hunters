@@ -4,6 +4,7 @@ import {
 } from '../engine/webgpu.js';
 import { GRAVITY } from '../core/Globals.js';
 import { LAYERS } from '../core/SceneRenderer.js';
+import { gustModule } from '../weather/Gust.js';
 
 // GPU spray particles: drops, ligaments, dense spray and mist.
 //
@@ -178,7 +179,7 @@ export class Spray {
 		// the emitter API for GPU kernels (see the header)
 		this.module = new ShaderModule( {
 			name: 'spray',
-			deps: [ sprayCommon ],
+			deps: [ sprayCommon, gustModule ],
 			uniforms: this.simParams,
 			uniformName: 'sprayParams',
 			bindings: {
@@ -421,7 +422,7 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		let kind = info.x;
 
 		// wind near the surface (~70% of the 10 m wind), gusty
-		let gust = sin( frame.time * 0.7 + p.x * 0.05 ) * 0.25 + 0.85;
+		let gust = 0.6 + 0.5 * gustAt( p.xz, frame.time );
 		let wind = vec3f( frame.windDir.x, 0.0, frame.windDir.y ) * ( frame.windSpeed * 0.7 * gust );
 		// drag toward the wind: small drops follow the air, mist drifts with it
 		// mist first keeps moving with the air the wave pushes ahead of it, then joins the wind

@@ -7,6 +7,7 @@ export const STATION_SURFACE_SETS = [
 	{ name: 'stationPlaster', w: 512, h: 512, mx: 1.6, my: 1.6, hs: .0032, ao: .3, out: 'limeA', nra: 'limeN' },
 	{ name: 'stationPaint', w: 512, h: 512, mx: 1, my: .5, hs: .00065, ao: .2, out: null, nra: 'keptPaintN' },
 	{ name: 'stationIron', w: 512, h: 512, mx: 1, my: 1, hs: .0012, ao: .35, out: null, nra: 'castIronN' },
+	{ name: 'landingCast', w: 256, h: 256, mx: 2, my: 2, hs: .005, ao: .5, out: 'landingCastA', nra: 'landingCastN' },
 ];
 
 export const STATION_SURFACE_FIELDS = {
@@ -74,6 +75,23 @@ fn vlgGen( X: f32, Y: f32 ) -> VlgOut {
 	let height = .5 + casting * .14 + fine * .03 - pits * .055;
 	let rough = clamp( .53 + finish * .15 + casting * .07 + pits * .13, .36, .82 );
 	return VlgOut( vec4f( height, rough, 1.0 - pits * .055, 0.0 ), vec4f( 0.0 ) );
+}
+`,
+	landingCast: /* wgsl */`
+fn vlgGen( X: f32, Y: f32 ) -> VlgOut {
+	let paste = vlgPf( X, Y, 7.0, 7.0, 4, 1601.0, .57 );
+	let grit = vlgPn( X, Y, 104.0, 104.0, 1603.0 );
+	let scatter = vlgPn( X, Y, 47.0, 47.0, 1605.0 );
+	let exposed = mix( .30, 1.0, smoothstep( -.26, .35, vlgPf( X, Y, 5.0, 6.0, 3, 1611.0, .54 ) ) );
+	let gravel = vlgPw( X, Y, 48.0, 48.0, 1607.0, 1.0 );
+	let stone = ( 1.0 - smoothstep( .12, .31, gravel.x + scatter * .23 ) ) * smoothstep( .46, .78, gravel.z ) * exposed;
+	let bubbles = vlgPw( X, Y, 89.0, 89.0, 1609.0, 1.0 );
+	let pore = ( 1.0 - smoothstep( .09, .29, bubbles.x + grit * .16 ) ) * smoothstep( .40, .73, bubbles.z ) * exposed;
+	let height = .53 + paste * .30 + grit * .075 + stone * .23 - pore * .35;
+	let tone = 1.0 + paste * .41 + grit * .13 - pore * .26;
+	let aggregate = mix( vec3f( .66, .71, .70 ), vec3f( 1.39, 1.29, 1.16 ), gravel.z );
+	let colour = mix( vec3f( tone ), aggregate, stone * .91 );
+	return VlgOut( vec4f( height, .91 + pore * .06 - stone * .16, 1.0 - pore * .18, 0.0 ), vec4f( colour / 1.4, 1.0 ) );
 }
 `,
 };

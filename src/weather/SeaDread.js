@@ -68,6 +68,8 @@ export class SeaDread {
 	update( dt ) {
 		const weather = this.app.seaWeather?.state, storm = Math.min( 1, weather?.surf || 0 );
 		const events = this.model.update( dt, storm );
+		// The sun is on the horizon here: let enough through the deck to see the sea, rock and treads.
+		if ( this.model.enabled && this.app.atmosphere?.overcastLight ) this.app.atmosphere.overcastLight.value = 4;
 		if ( events.strike ) this.strike();
 		if ( events.thunder ) this.sound( 'thunder', stationShelter( this.app.camera.position ) ? 0.25 : 0.8 );
 		this.boltMaterial.uniforms.flash.value = this.model.flash;
@@ -114,6 +116,7 @@ export class SeaDread {
 		this.endRender(); this.model.setEnabled( enabled ); this.bolt.visible = false;
 		this.app.spray.params.intensity.value = this.baseSpray;
 		if ( this.app.haze ) this.app.haze.seaMist.value.set( 0, 16 );
+		if ( this.app.atmosphere?.overcastLight ) this.app.atmosphere.overcastLight.value = 1;
 		for ( const [ k, v ] of Object.entries( this.basePost ) ) this.app.post.params[ k ].value = v;
 		for ( const [ k, v ] of Object.entries( this.baseGrade ) ) {
 			const field = this.app.post.params[ k ];

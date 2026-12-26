@@ -63,7 +63,7 @@ export async function captureKeeperHands({app,story=app.story,s=story,GPU=Defaul
   await capture('13-lantern-turn',()=>{pose(new Vector3(-4,F+1.62,3),new Vector3(-3,F+.72,2),68);},8);
   await capture('14-lantern-turn-settle',()=>{},24);
   const ca=TOWER.crankAngle;
-  await capture('15-winding-machine-start',()=>{s.photography.raised=false;s.hand.carried=false;s.beat='watch';s.lamp.wind=.3;s.interact.current={id:'crank'};held=true;s.moving.crank.rotation.z=0;pose(new Vector3(Math.cos(ca)*1.7,TOWER.deck+1.62,Math.sin(ca)*1.7),TOWER.crank,65);});
+  await capture('15-winding-machine-start',()=>{s.photography.raised=false;s.hand.carried=false;s.beat='watch';s.lamp.wind=.3;s.interact.current={id:'crank'};held=true;s.moving.crank.rotation.z=0;pose(new Vector3(Math.cos(ca+.45)*1.3,TOWER.deck+1.62,Math.sin(ca+.45)*1.3),TOWER.crank,65);});
   await capture('16-winding-machine-quarter',()=>{s.moving.crank.rotation.z=-Math.PI/2;});
   await capture('17-winding-machine-half',()=>{s.moving.crank.rotation.z=-Math.PI;});
   if(!tableOnly){

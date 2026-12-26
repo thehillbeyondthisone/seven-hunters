@@ -53,7 +53,12 @@ assert.ok( ! d.carrying && models.teaSurface.visible && ! models.teaStream.visib
 assert.ok( models.kettle.position.distanceTo( new E.Vector3().fromArray( M.poses.kettleTable.position ) ) < 1e-5 );
 work( 'breakfastBread', .7, -2.65, 8.9 );
 assert.ok( models.breadPiece.position.y > .09 && d.handContacts().length === 2, 'torn piece lifts while the other hand steadies the loaf' );
-await s.next.prepareMeal( 'breakfastBread' ); keys.delete( 'KeyE' ); d.update( 0, false );
+// The key is still down on the frame after the last step, when the loaf is no longer a target.
+await s.next.prepareMeal( 'breakfastBread' ); s.interact.current = null; s.interact.held = 0;
+assert.doesNotThrow( () => d.update( 0, false ), 'holding E at nothing after breakfast does not stop the game' );
+assert.ok( d.action === null && ! d.carryingTool && ! d.handContacts().length, 'no kitchen work continues after breakfast' );
+s.interact.current = s.interact.get( 'storesCrate' ); d.update( 0, false ); assert.equal( d.action, null, 'other targets are not kitchen work' );
+keys.delete( 'KeyE' ); d.update( 0, false );
 assert.equal( s.beat, 'd2crate' ); assert.ok( d.meal.breadBroken && models.breadPiece.position.distanceTo( new E.Vector3().fromArray( M.poses.breadServed.position ) ) < 1e-5 );
 console.log( JSON.stringify( { result: 'PASS', route: 'Blender MCP authored geometry / pivots / poses / contacts', triangles, parts: Object.keys( M.models ).length, workPoses: Object.keys( M.poses ).length, contacts: Object.keys( M.contacts ).length, authoredHandPoses: Object.keys( M.handPoses ).length, pouringEndpointToleranceMetres: .0001, carriedSaveRestored: true }, null, 2 ) );
 process.exit( 0 );

@@ -80,13 +80,13 @@ export class Photography {
 	install(){const s=this.s,I=s.interact;
 		const target={at:()=>this.viewTarget(),reach:2,size:.4,distanceWeight:-1,detail:()=>this.cameraDetail};
 		I.add({...target,id:'filmWind',hold:1.2,
-			when:()=>this.equipped&&!this.state.wound&&!this.capturing&&this.state.frames.length<ROLL_FRAMES&&this.ready(),text:'Wind the Brownie film to the next number',use:()=>{if(!this.ready())return;this.state.wound=true;this.releaseRequired=true;s.toast(`Frame ${this.state.frames.length+1} ready. Keep the back shut.`);s.save();}});
+			when:()=>this.equipped&&!this.state.wound&&!this.capturing&&this.state.frames.length<ROLL_FRAMES&&this.ready(),text:'Wind the Brownie film to the next number',use:()=>{if(!this.ready())return;this.state.wound=true;this.releaseRequired=true;s.sound?.brownie?.('wind');s.toast(`Frame ${this.state.frames.length+1} ready. Keep the back shut.`);s.save();}});
 		I.add({...target,id:'photo-brace',hold:.8,
 			when:()=>this.equipped&&this.tutorialPending&&this.chairReady&&this.daylight&&!this.tutorial.braced&&!this.capturing&&this.ready(),
 			text:'Steady the Brownie at the table for Mary’s picture',use:()=>{if(!this.chairReady||!this.ready())return;this.tutorial.braced=true;this.releaseRequired=true;s.toast('The camera is steady. Release the action, then hold it to make the chair exposure.',6500);s.save();}});
 		I.add({...target,id:'photo-rehearse',hold:CHAIR_EXPOSURE_HOLD,
 			when:()=>this.equipped&&this.tutorialPending&&this.chairReady&&this.tutorial.braced&&this.state.frames.length>=ROLL_FRAMES&&!this.capturing&&this.ready(),
-			text:'Rehearse the steady shutter action — the existing roll stays shut',use:()=>{if(!this.chairReady||!this.ready())return;this.tutorial.complete=true;this.tutorial.legacyFullRoll=true;this.releaseRequired=true;s.toast('Shutter practice complete. The six existing exposures are unchanged; keep the camera back shut.',7000);s.save();}});
+			text:'Rehearse the steady shutter action — the existing roll stays shut',use:()=>{if(!this.chairReady||!this.ready())return;this.tutorial.complete=true;this.tutorial.legacyFullRoll=true;this.releaseRequired=true;s.sound?.brownie?.('shutter');s.toast('Shutter practice complete. The six existing exposures are unchanged; keep the camera back shut.',7000);s.save();}});
 		for(const site of this.sites)I.add({...target,id:`photo-${site.id}`,hold:site.id==='chair'?CHAIR_EXPOSURE_HOLD:.7,
 			when:()=>this.equipped&&this.daylight&&this.canExpose&&(!this.tutorialPending||site.id==='chair')&&this.state.wound&&this.state.frames.length<ROLL_FRAMES&&!this.capturing&&this.ready()&&this.near(site)&&this.looking(site),
 			text:()=>`Expose frame ${this.state.frames.length+1} of ${ROLL_FRAMES} · ${site.label}`,use:()=>this.expose(site)});
@@ -114,6 +114,7 @@ export class Photography {
 		const evidence={supported,subject:site?.id||'view',label:site?.label||'A view from Eilean Mòr',at:s.h,position:(this.captureView?.position||s.app.camera.position).toArray(),yaw:Math.atan2(-captureDirection.x,-captureDirection.z),pitch:Math.asin(Math.max(-1,Math.min(1,captureDirection.y)))};
 		this.pending=async image=>{if(token!==this.generation||!this.capturing)return;this.pending=null;this.capturing=false;this.captureView=null;this.restoreRenderView();this.restoreCaptureExposure();s.app.cameraCut?.();s.app.player.busy=false;
 			if(!image){s.toast('The shutter has not released. Hold steady and try again.',5000);return;}
+			s.sound?.brownie?.('shutter');
 			this.state.frames.push({...evidence,image});if(evidence.subject==='chair'){this.tutorial.complete=true;this.tutorial.completedAt=s.h;}this.state.wound=false;s.row(evidence.at,`Brownie frame ${this.state.frames.length} exposed: ${evidence.label}. Film remains undeveloped.`);s.toast(`Frame ${this.state.frames.length} exposed${evidence.subject==='chair'?' — Mary’s chair is on the roll':''}. ${this.state.frames.length===ROLL_FRAMES?'The roll is full. Keep its back shut until you go ashore.':this.missing?'Wind the film before the next picture.':'Mary’s three views are taken. You may use the remaining frames.'}`,6500);s.save();
 		};
 		if(s.app.capturePhotograph)Promise.resolve().then(()=>s.app.capturePhotograph()).then(this.pending,()=>this.pending?.(null));

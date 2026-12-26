@@ -320,14 +320,24 @@ struct FragOut {
 	}
 #endif
 	var s = surfaceOf( in );
+	s.normal = normalize( s.normal );
+	s.geometricNormal = normalize( s.geometricNormal );
+	s.clearcoatNormal = normalize( s.clearcoatNormal );
+#if LIT
+	// Apply once to the completed surface, so sun, local lights and IBL all
+	// evaluate the same stable finish. Keep derivatives ahead of alpha discard
+	// while all lanes are active. Custom-shaded water keeps its own model.
+	s.roughness = filteredSpecularRoughness( s.roughness, s.normal );
+#if CLEARCOAT
+	s.clearcoatRoughness = filteredSpecularRoughness( s.clearcoatRoughness, s.clearcoatNormal );
+#endif
+#endif
 #if ALPHA_TEST
 	if ( s.alpha < mat.alphaTest ) { discard; }
 #endif
-	s.normal = normalize( s.normal );
-	s.clearcoatNormal = normalize( s.clearcoatNormal );
 	var r: FragResult;
 #if LIT
-	r.color = vec4f( shadeSurface( s, in.P, in.V, in.pixel ), s.alpha );
+	r.color = vec4f( shadeSurface( s, in.P, s.geometricNormal, in.V, in.pixel ), s.alpha );
 #else
 	r.color = vec4f( s.albedo + s.emissive, s.alpha );
 #endif

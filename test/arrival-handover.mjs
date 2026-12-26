@@ -1,10 +1,36 @@
 import assert from 'node:assert/strict';
 import { ArrivalConversation, ARRIVAL_HANDOVER, CROSSING_PAPERS } from '../src/story/ArrivalConversation.js';
 import { IntroLessons, INTRO_CLIMB, INTRO_PAPERS } from '../src/story/IntroLessons.js';
+import { Story } from '../src/story/Story.js';
 
 function crossing() {
 	const s = { beat: 'crossing', flags: {}, arrival: { departure: null, ready: false }, app: { isMobile: false }, saves: 0, save() { this.saves ++; } };
 	return { s, c: new ArrivalConversation( s ) };
+}
+{
+	const { s, c } = crossing();
+	s.ui = { open: false }; s.islandReveal = { active: false }; s.arrivalConversation = c;
+	s._advanceArrival = Story.prototype._advanceArrival;
+	let papers = 0; s._readPapers = () => papers ++;
+	const key = ( code, extra = {} ) => {
+		const event = { code, preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, ...extra };
+		Story.prototype._key.call( s, event ); return event;
+	};
+	assert.equal( c.hint, 'Press any key to continue' );
+	for ( const code of [ 'KeyW', 'Space', 'Enter' ] ) {
+		c.update( .2 ); const index = c.state.index;
+		const event = key( code );
+		assert.equal( c.state.index, index + 1, `${ code } advances the visible remark` );
+		assert( event.prevented && event.stopped, 'the advance cannot leak into movement or another action' );
+		key( code, { repeat: true } ); assert.equal( c.state.index, index + 1, 'held keys cannot skip the next remark' );
+	}
+	c.update( .2 ); const index = c.state.index;
+	key( 'KeyB' ); assert.equal( papers, 1 ); assert.equal( c.state.index, index, 'papers keep their shortcut without dismissing dialogue' );
+	for ( const [ code, extra ] of [ [ 'Escape', {} ], [ 'Backquote', {} ], [ 'Tab', {} ], [ 'ShiftLeft', {} ], [ 'KeyR', { ctrlKey: true } ], [ 'Space', { target: { closest: () => true } } ] ] ) {
+		key( code, extra ); assert.equal( c.state.index, index, 'pause, navigation, browser shortcuts and focused controls remain independent' );
+	}
+	s.ui.open = true; key( 'Space' ); assert.equal( c.state.index, index, 'paper views block dialogue advancement' );
+	s.ui.open = false; s.app.mobile = { paused: true }; key( 'Space' ); assert.equal( c.state.index, index, 'pause blocks dialogue advancement' );
 }
 {
 	const { s, c } = crossing();
@@ -66,5 +92,8 @@ assert.ok( CROSSING_PAPERS.find( p => p.id === 'home' ).body.includes( 'Your sis
 assert.match( CROSSING_PAPERS.find( p => p.id === 'moore' ).provenance, /28 December/ );
 assert.ok( CROSSING_PAPERS.every( p => /fiction/i.test( p.provenance ) ) );
 assert.ok( ! /first posting|three of you|replacement keepers|see about the others/i.test( JSON.stringify( [ CROSSING_PAPERS, ARRIVAL_HANDOVER ] ) ), 'no invented companions or generic first-posting premise' );
-assert.ok( INTRO_CLIMB.every( cue => cue.from === 'Walter' ), 'subjective arrival notes belong to Walter' );
+const landings = INTRO_CLIMB.find( cue => cue.id === 'landings' );
+assert.equal( landings.from, 'The landing places', 'the first stair note addresses the player, by request' );
+assert.match( landings.text, /another on the west side; today, you have come by the east\.$/ );
+assert.ok( INTRO_CLIMB.every( cue => cue === landings || cue.from === 'Walter' ), 'subjective arrival notes belong to Walter' );
 console.log( 'PASS arrival handover: complete natural and accelerated remarks, one-input pacing, paper pause, saved interruption, departure separation, first-ascent spacing and compact source-separated packet.' );

@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import { NightVision } from '../src/player/NightVision.js';
 
 const dark = { night: 1, outside: true };
+const deck = new NightVision();
+const lens = { origin: { x: 0, y: 101, z: 0 }, glow: 1, flashToward: () => 1 };
+const eye = { position: { x: 0, y: 101, z: 2 }, quaternion: { x: 0, y: 0, z: 0, w: 1 } };
+assert.equal( deck.lensGlare( eye, lens ), 1 );
+eye.position.z = -2;
+assert.equal( deck.lensGlare( eye, lens ), 0, 'looking away' );
+eye.position.y = 97;
+assert.equal( deck.lensGlare( eye, lens ), 0, 'stair is shielded' );
+deck.update( 1, { night: 1, glare: 1 } );
+assert.ok( deck.exposure > .78 && deck.exposure < .82, 'limited glare' );
+const held = deck.dazzle;
+deck.update( 3, { night: 1, paused: true } );
+assert.equal( deck.dazzle, held );
+deck.update( 6, { night: 1 } );
+assert.ok( deck.exposure > .99, 'sensitivity returns' );
 const simulate = ( eyes, seconds, state, fps = 60 ) => {
 	for ( let i = 0; i < seconds * fps; i ++ ) eyes.update( 1 / fps, state );
 };

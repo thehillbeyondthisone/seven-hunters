@@ -15,6 +15,9 @@ const marker = ( at, label, id ) => ( { at: at.clone(), label, id } );
 const within = ( p, R ) => p.x > R.x0 && p.x < R.x1 && p.z > R.z0 && p.z < R.z1;
 const CAPS = { d2kitchen: 34, d2crate: 34, d2weather: 34.5, d2lookout: 35, d2survey: 36.5, d2rest: 39.1, d2light: 39.4, d2wind: 40.4, d2signal: 44, d2sleep: 48.4, d2wake: 52, d2dawn: 56.9, d3journal: 57.1, d3breakfast: 60, d3light: 63.4, d3wind: 64.4, d3signal: 66, d3bank: 66, d3remote: 67, d3return: 67.5, d3sleep: 68, d4journalMorning: 81.1, d4rest: 87.1, d4light: 87.4, d4wind: 88.4, d4signal: 91, d4journal: 92 };
 
+const AIR_SECONDS = 20; // how long the fog takes to lift or drift in while you watch
+const mix = MathUtils.lerp, smooth = MathUtils.smoothstep;
+
 export class NextWatch {
 	constructor( story ) { this.s = story; this.busy = false; this.endShown = false; this.smoke = new SmokeDiscovery( this ); this.domestic = new DomesticCraft( this ); }
 	get active() { return nextBeat( this.s.beat ); }
@@ -154,6 +157,7 @@ export class NextWatch {
 		s.watcher.appear();
 	}
 	restore( savedWatcher ) {
+		this.settleAir();
 		if ( ! this.active ) return;
 		const n = this.state.episode;
 		if ( this.state.lanternInBerth ) this.s.hand.setRest( BERTH.lantern, 0.4 );
@@ -222,9 +226,56 @@ export class NextWatch {
 		} finally { this.busy = false; s.save(); }
 	}
 
-	releaseFogLighting() {
+	releaseFogLighting() { this.settleAir(); this.releaseRays(); this.releaseClouds(); this.setOvercast( 0 ); }
+	setOvercast( value, light = 1 ) {
+		const sky = this.s.app.atmosphere;
+		if ( sky?.overcast ) sky.overcast.value = value;
+		if ( sky?.overcastLight ) sky.overcastLight.value = light;
+	}
+	releaseRays() {
 		if ( this.fogShafts !== undefined && this.s.app.haze?.shafts ) this.s.app.haze.shafts.value = this.fogShafts;
 		this.fogShafts = undefined;
+	}
+	releaseClouds() {
+		if ( this.heldClouds ) this.s.app.clouds.weatherContinuous = this.heldClouds.continuous;
+		this.heldClouds = undefined;
+	}
+	// Forget the last weather: the next update shows the current scene's air at once.
+	settleAir() { this.air = undefined; }
+	// Weather changes in view take AIR_SECONDS. A load, a skipped hour, a placed
+	// scene or another system's weather is a cut, and is exact on its first frame.
+	updateAir( dt, to ) {
+		const { haze, clouds } = this.s.app, h = this.s.h;
+		let a = this.air;
+		if ( ! a || Math.abs( h - a.h ) > .5 || haze && haze.density.value !== a.density ) {
+			a = this.air = { to, now: to, t: 1 };
+			this.releaseClouds();
+		} else if ( Object.keys( to ).some( key => to[ key ] !== a.to[ key ] ) ) { a.from = a.now; a.to = to; a.t = 0; }
+		if ( a.t < 1 ) {
+			// Clouds restart their accumulated image on any change unless it is marked
+			// continuous. Hold that until the frame after the last change is drawn.
+			if ( clouds ) { this.heldClouds ??= { continuous: clouds.weatherContinuous }; clouds.weatherContinuous = true; }
+			a.t = Math.min( 1, a.t + Math.min( dt, .1 ) / AIR_SECONDS );
+			const k = smooth( a.t, 0, 1 ), from = a.from;
+			// Even steps of log visibility look even; 65 m to 60 km would not otherwise.
+			a.now = a.t === 1 ? to : { visibility: Math.exp( mix( Math.log( from.visibility ), Math.log( to.visibility ), k ) ),
+				coverage: mix( from.coverage, to.coverage, k ), rays: mix( from.rays, to.rays, smooth( a.t, .55, 1 ) ) };
+		} else this.releaseClouds();
+		a.h = h;
+		if ( haze ) {
+			haze.density.value = hazeDensityForVisibility( a.now.visibility ); a.density = haze.density.value;
+			// Dense, overcast haar has no distinct sun shafts. Keeping the direct
+			// shaft term at full strength leaves distant silhouettes unnaturally
+			// punched out of the fog even at the correct optical depth.
+			if ( a.now.rays < 1 && haze.shafts ) { this.fogShafts ??= haze.shafts.value; haze.shafts.value = this.fogShafts * a.now.rays; }
+			else this.releaseRays();
+		}
+		if ( clouds?.coverage ) clouds.coverage.value = a.now.coverage;
+		// Fog this thick has no blue sky or sunlit ground in it. The grey leaves with the
+		// return of the sun's rays, after the fog has thinned enough to show broken cloud.
+		// Early in the morning the low sun gives a grey sky little light, and the unlit kitchen
+		// has no other. Lift it until noon; outdoors the eye adapts to the difference.
+		this.setOvercast( 1 - a.now.rays, mix( 7, 1, smooth( h, 33, 36 ) ) );
 	}
 	async fogThought() {
 		if ( this.busy || this.state.fogThought ) return;
@@ -276,6 +327,7 @@ export class NextWatch {
 				if ( b === 'd2rest' ) this.state.fogReturned = true;
 				const t = b === 'd2rest' ? 39.12 : b === 'd3light' ? 63.12 : 87.12;
 				await s._skipTo( t, 'A little sleep. Then the evening watch.' );
+				this.settleAir();
 				s.setBeat( b === 'd2rest' ? 'd2light' : b === 'd4rest' ? 'd4light' : b );
 			} else if ( b === 'd2sleep' ) {
 				if ( s.h < 48.35 ) { s.toast( 'Keep the watch at the stool or desk chair until the small hours.' ); return; }
@@ -420,25 +472,15 @@ export class NextWatch {
 		const daylightFog = b.startsWith( 'd2' ) && ! this.state.fogReturned && ! [ 'd2light', 'd2wind', 'd2signal', 'd2sleep', 'd2wake', 'd2dawn' ].includes( b );
 		const remoteFog = [ 'd3remote', 'd3return', 'd3sleep' ].includes( b );
 		// Author-controlled continuity, not a claim about recorded January weather.
-		const density = hazeDensityForVisibility( daylightFog ? .065 : remoteFog ? 2.5 : 60 );
-		if ( app.haze ) {
-			app.haze.density.value = density;
-			// Dense, overcast haar has no distinct sun shafts. Keeping the direct
-			// shaft term at full strength leaves distant silhouettes unnaturally
-			// punched out of the fog even at the correct optical depth.
-			if ( daylightFog && app.haze.shafts ) { this.fogShafts ??= app.haze.shafts.value; app.haze.shafts.value = 0; }
-			else this.releaseFogLighting();
-		}
-		if ( app.clouds?.coverage ) app.clouds.coverage.value = daylightFog || remoteFog ? 0.82 : 0.62;
+		const visibility = daylightFog ? .065 : remoteFog ? 2.5 : 60, density = hazeDensityForVisibility( visibility );
+		const smokePaused = this.busy || s.paused || modal || app.freeCam || app.ui?.ui?.photoMode || app.devMenu?.open || app.mobile?.paused || globalThis.document?.hidden;
+		this.updateAir( smokePaused ? 0 : dt, { visibility, coverage: daylightFog || remoteFog ? 0.82 : 0.62, rays: daylightFog ? 0 : 1 } );
 		Beams.uniforms.far.value[ 1 ].w = 0;
 		for ( const ds of Object.values( s.doors ) ) for ( const d of ds ) updateDoor( d, dt );
-		const want = s.signal || s.hasTelescope && app.input.rightDown && app.input.enabled && ! hold;
-		s.tel += ( Number( !! want ) -s.tel ) * ( 1 - Math.exp( -dt /0.12 ) );
-		const fov = MathUtils.lerp( s.baseFov, 3.5, s.tel ); app.camera.fov = fov; app.camera.updateProjectionMatrix(); app.player.lookScale = fov /s.baseFov;
-		s.ui.telescope( MathUtils.smoothstep( s.tel, 0.4, 0.95 ) ); Beams.uniforms.gain.value = 1 +6 *s.tel;
+		s._updateOptics( dt, ! hold );
 		if ( ! hold ) s._updateWatcher( dt, density );
-		if ( s._leaveIn > 0 && ( s._leaveIn -= dt ) <= 0 && s.signal ) s._leaveSignal();
-		if ( s.signal ) { app.input.enabled = false; app.camera.position.set( TOWER.signalStand.x, TOWER.deck +1.62, TOWER.signalStand.z ); app.camera.lookAt( s._herRender( new Vector3() ) ); app.player.prompt = null; }
+		if ( ! hold && ! app.mobile?.paused && ! app.devMenu?.open && ! globalThis.document?.hidden && s._leaveIn > 0 && ( s._leaveIn -= dt ) <= 0 && s.signal ) s._leaveSignal();
+		if ( s.signal ) { app.input.enabled = false; s._frameSignal(); app.player.prompt = null; }
 		else if ( ! hold ) s.interact.update( dt );
 		s.weatherObservations.update();
 		if ( ! hold && b === 'd2weather' && s.weatherObservations.lessonInstrumentsComplete() ) s.setBeat( 'd2lookout' );
@@ -448,7 +490,6 @@ export class NextWatch {
 			s.setBeat( n === 2 ? 'd2sleep' : n === 3 ? 'd3bank' : 'd4journal' );
 		}
 		const smokeStrength = [ 'd3return', 'd3sleep' ].includes( s.beat ) ? 1 : this.state.fireLit && ! this.state.banked ? 0.3 : 0;
-		const smokePaused = this.busy || s.paused || modal || app.freeCam || app.ui?.ui?.photoMode || app.devMenu?.open || app.mobile?.paused || globalThis.document?.hidden;
 		s.moving.smoke?.update( smokePaused ? 0 : dt, app.camera, smokeStrength );
 		const fire = app.localLights?.sources.find( l => l.kind === 'kitchenFire' ); if ( fire ) fire.scale = this.state.fireLit ? this.state.banked ? 0.12 : 1 : 0;
 		if ( s.moving.haulingChains ) {
@@ -470,7 +511,7 @@ export class NextWatch {
 
 	place( x, y, z, yaw, pitch = 0 ) {
 		const s = this.s, p = s.app.player; p.position.set( x, y, z ); p.velocity.set( 0, 0, 0 ); p.yaw = yaw; p.pitch = pitch; p.mode = 'walk';
-		s.app.cameraCut?.();
+		this.settleAir(); s.app.cameraCut?.();
 	}
 	async preview( which = 'kitchen' ) {
 		const s = this.s;

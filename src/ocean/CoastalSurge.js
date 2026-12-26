@@ -30,11 +30,13 @@ fn coastalSiteSample( xz: vec2f, i: u32 ) -> vec4f {
 	let speed = min(9.0,min(9.0,amplitude*.9)*pulse*mask+min(9.0,rogueAmplitude*.9)*pulse*rogueMask)*select(-1.0,.75,phase>.26);
 	let ripple=.06*sin(xz.x*.8+coast.time*1.6)*sin(xz.y*.9+coast.time*1.2);
 	let height=max(0.0,(amplitude+ripple)*pulse*mask*windWave+rogueAmplitude*pulse*rogueMask);
-	let foam=pulse*max(mask,rogueMask*rogueWeight);
+	let tail=smoothstep(.13,.35,phase)*(1.-smoothstep(.39,.89,phase));
+	let pockets=.22+.18*smoothstep(.14,.44,across/shape.x);
+	let foam=max(pulse,tail*pockets*clamp(amplitude*.45,0.,1.))*max(mask,rogueMask*rogueWeight);
 	return vec4f(height,s.zw*speed,foam);
 }
 fn coastalSample( xz: vec2f ) -> vec4f {
-	let a=coastalSiteSample(xz,0u); let b=coastalSiteSample(xz,1u); return select(a,b,b.x>a.x);
+	let a=coastalSiteSample(xz,0u); let b=coastalSiteSample(xz,1u); return vec4f(select(a.xyz,b.xyz,b.x>a.x),max(a.w,b.w));
 }
 fn coastalNormal( xz: vec2f ) -> vec3f {
 	let e=.3; let dx=coastalSample(xz+vec2f(e,0.0)).x-coastalSample(xz-vec2f(e,0.0)).x;
@@ -54,8 +56,13 @@ fn coastalNormal( xz: vec2f ) -> vec3f {
 	// The FFT material draws the sea and deep wash. These fine sheets add only
 	// shallow moving foam over the landing, without covering the ocean's detail.
 	if(ground<-.2 || depth<.025 || in.vs.vWash.y<.12){ discard; }
-	let flow=coastalSample(in.P.xz).yz;
-	let lace=.5+.5*mx_noise_float3(vec3f((in.P.xz-flow*coast.time*.15)*1.8,coast.time*.35));
+	// Advect over one surge only. Multiplying an oscillating velocity by
+	// accumulated play time made the foam race and snap on later watches.
+	let shore = coast.sites[${ i }];
+	let cycle = max(0., coast.time + dot(in.P.xz-shore.xy, shore.zw)/9. + coast.shapes[${ i }].w);
+	let phase = fract(cycle/${ COAST_PERIOD }.0);
+	let excursion = smoothstep(0.,.26,phase) * (1.-smoothstep(.26,.54,phase));
+	let lace=.5+.5*mx_noise_float3(vec3f((in.P.xz+shore.zw*excursion*2.4)*1.8,coast.time*.35));
 	let foam=in.vs.vWash.x*smoothstep(.25,.75,lace);
 	s.alpha=foam*.7*(1.0-smoothstep(1.5,3.0,depth))*smoothstep(.025,.15,depth);
 	s.albedo=vec3f(.62,.72,.72); s.roughness=.65;

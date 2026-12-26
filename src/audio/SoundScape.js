@@ -23,7 +23,7 @@
 //     hull / rush / slaps ┴→ boatSum ─┬→ HRTF panner (at the boat) → above   (from outside)
 //                                     └→ unpanned → above                    (at the helm)
 //     pier lapping → HRTF panner (under the pier, nearest point) → above
-//     footsteps → foot (dry, no reverb) → above
+//     footsteps → foot → above (Flannan uses aboveOut with station reflections)
 //     birds, gulls, terns, whale blow / splashes → per event HRTF panner → above
 //   whale song → HRTF panner (at the whale) → song LP + gain (open underwater) ─────┤
 //   underwater bed + strokes → under (× underwater) ──────────────────────┤
@@ -36,6 +36,7 @@
 import { WORLD } from '../world/WorldLayout.js';
 import { BANK } from './soundBank.js';
 import { ArrivalSound } from './ArrivalSound.js';
+import { lullLevel } from '../weather/Gust.js';
 
 const clamp = ( v, a, b ) => ( v < a ? a : v > b ? b : v );
 const lerp = ( a, b, t ) => a + ( b - a ) * t;
@@ -57,7 +58,7 @@ export const MIX = {
 	wash: - 20, // the bore running up the sand, 5 m away
 	backwash: - 23, // the swash draining back down, 5 m away
 	surfFar: - 31, // distant roar at 50 m from the shore (falls off slowly)
-	wind: - 36, // 7 m/s, at the top of a gust (gusts come and go; lulls are near silent)
+	wind: - 36, // 7 m/s, at the top of a gust (lulls are near silent in a light wind, not in a gale)
 	palms: - 39, // inland among the trees in a gust
 	crickets: - 33, // inland at night
 	pierLap: - 32, // water lapping the piles, 3 m away
@@ -116,7 +117,7 @@ const STEP = {
 };
 
 // max simultaneous one-shot voices per category (oldest is faded out beyond this)
-const LIMITS = { step: 3, swim: 2, splash: 3, trans: 2, hull: 3, gull: 2, crash: 7, wash: 5, back: 5, bird: 4, tern: 2, whale: 4, rod: 4, fish: 3, coin: 1 };
+const LIMITS = { step: 3, shutter: 6, swim: 2, splash: 3, trans: 2, hull: 3, gull: 2, crash: 7, wash: 5, back: 5, bird: 4, tern: 2, whale: 4, rod: 4, fish: 3, coin: 1 };
 
 // loaded at resume(); everything else on first use
 const CORE = [ 'surf_crash', 'surf_wash', 'surf_backwash', 'surf_far', 'wind', 'palms', 'step_sand', 'step_wetsand', 'step_wood', 'step_water', 'step_grass', 'splash', 'swim' ];
@@ -145,6 +146,7 @@ export class SoundScape {
 		this._buffers = new Map(); // name -> AudioBuffer
 		this._loading = new Map(); // name -> Promise
 		this._beds = new Map(); // name -> { src, gain, trim }
+		this.debugMutedLayers = new Set(); // source isolation in the debug menu; never persisted
 		this._voices = {}; // category -> [ { src, gain, end } ]
 		this._last = {}; // bank -> last slice index
 		this._acc = 0;
@@ -164,7 +166,7 @@ export class SoundScape {
 		this._warned = new Set();
 		this.env = {
 			lx: 0, ly: 1.7, lz: 0, fx: 0, fy: 0, fz: - 1, ux: 0, uy: 1, uz: 0,
-			u: 0, depth: 0, surf: 0.5, shoreDist: 60, onLand: true, wind: 7, day: 1, nearPier: false, hour: null, indoor: 0,
+			u: 0, depth: 0, surf: 0.5, shoreDist: 60, onLand: true, wind: 7, gust: null, day: 1, nearPier: false, hour: null, indoor: 0,
 			shoreX: 0, shoreZ: 1,
 			boat: { active: false, rpm: 0, speed: 0, x: 0, y: 0, z: 0, inside: false },
 		};
@@ -212,6 +214,7 @@ export class SoundScape {
 			}
 
 			for ( const n of CORE ) this._want( n );
+			if ( this.flannan ) for ( const n of [ 'step_rock', 'coat', 'door_catch', 'match_strike', 'bail_click', 'camera_action' ] ) this._want( n );
 
 		}
 
@@ -299,8 +302,9 @@ export class SoundScape {
 	footstep( surface ) {
 
 		const [ bank, trim ] = STEP[ surface ] || STEP.sand;
-		const shelter = this.flannan ? 5 * this.env.indoor : 0;
+		const shelter = this.flannan ? 2 + 7 * this.env.indoor : 0;
 		this._shot( bank, 'step', this.foot, MIX.step + trim + shelter + ( Math.random() - 0.5 ) * 3, 0.94 + Math.random() * 0.12 );
+		this.onKeeperStep?.( surface );
 
 	}
 
@@ -611,6 +615,7 @@ export class SoundScape {
 	// sets a looping bed's gain (linear) and playback rate; starts it (random offset) when first audible
 	_bed( name, g, now, tau = 0.25, rate = 1 ) {
 
+		if ( this.debugMutedLayers.has( name === 'surf_far' ? 'surf' : name ) ) g = 0;
 		let bed = this._beds.get( name );
 		if ( ! bed ) {
 
@@ -643,6 +648,7 @@ export class SoundScape {
 	// `at`: context time (default now); `pick`: slice index (default random)
 	_shot( bank, cat, dest, targetLufs, rate = 1, at = 0, pick = - 1 ) {
 
+		if ( this.debugMutedLayers.has( 'surf' ) && [ 'surf_crash', 'surf_wash', 'surf_backwash' ].includes( bank ) ) return null;
 		if ( ! this.enabled || ! dest ) return null;
 		const info = BANK[ bank ];
 		const buf = this._want( bank );
@@ -981,6 +987,7 @@ export class SoundScape {
 		e.surf = clamp( num( s.surfIntensity, 0.5 ), 0, 1 );
 		e.shoreDist = Math.max( 0, num( s.distanceToShore, 60 ) );
 		e.wind = clamp( num( s.windSpeed, 7 ), 0, 40 );
+		e.gust = Number.isFinite( s.windGust ) ? clamp( s.windGust, 0, 1 ) : null;
 		e.day = clamp( num( s.daylight, 1 ), 0, 1 );
 		e.nearPier = !! s.nearPier && ! this.flannan;
 		e.indoor = clamp( num( s.indoor, 0 ), 0, 1 );
@@ -1070,7 +1077,8 @@ export class SoundScape {
 		const dSea = this.flannan ? ( this.arrivalState ? Math.max( 110, d * 2 ) : 110 ) : d;
 		this._bed( 'surf_far', dB( MIX.surfFar ) * ( this.flannan ? 1.8 : 1.25 ) / ( 1 + dSea / 200 ) * lvl / dB( BANK.surf_far.lufs ), now, 0.5 );
 
-		// wind in gusts: a random target every 2-8 s (lulls near silent), eased towards
+		// wind in gusts: the island's shared gust when the scene has one, else a random target every
+		// 2-8 s (lulls near silent), eased towards
 		const g = this._gust;
 		g.t -= dt;
 		if ( g.t <= 0 ) {
@@ -1080,12 +1088,13 @@ export class SoundScape {
 
 		}
 
-		g.v += ( g.target - g.v ) * ( 1 - Math.exp( - dt / 1.4 ) );
+		if ( e.gust === null ) g.v += ( g.target - g.v ) * ( 1 - Math.exp( - dt / 1.4 ) );
+		else g.v = e.gust;
 		const w = Math.hypot( e.wind, eb.active ? eb.speed * 0.9 : 0 );
 		const gw = eb.active && eb.speed > 3 ? Math.max( g.v, 0.5 ) : g.v; // apparent wind on a running boat is steady
 		// (the Flannans: exposed, more so up the tower; a whisper indoors)
 		const exposure = this.flannan ? ( 1.3 + clamp( ( e.ly - 85 ) / 15, 0, 1 ) ) * lerp( 1, 0.18, e.indoor ) : 1;
-		this._bed( 'wind', dB( MIX.wind ) * clamp( w / 7, 0, 2.5 ) * gw * exposure / dB( BANK.wind.lufs ), now, 0.3 );
+		this._bed( 'wind', dB( MIX.wind ) * clamp( w / 7, 0, 2.5 ) * lullLevel( gw, e.wind ) * exposure / dB( BANK.wind.lufs ), now, 0.3 );
 		this._ramp( this.windLP.frequency, 400 + ( 80 + 60 * gw ) * w, 0.4 );
 
 		// trees inland rustle in the gusts; crickets inland at night (daylight < 0.3)

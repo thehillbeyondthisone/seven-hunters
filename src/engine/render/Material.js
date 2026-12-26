@@ -26,7 +26,8 @@ import { Color, Vector2, Vector3, Vector4 } from '../math/index.js';
 //   surface:  fn materialSurface( in: FragInput, s: ptr<function, Surface> )
 //             FragInput: vs (the VSOut: varyings), P (world pos), N (geometric normal, facing the viewer on
 //             double-sided), V (to camera), uv, color, front, pixel (frag coord xy)
-//             Surface: albedo, alpha, normal (world), roughness, metalness, emissive, ao, translucency,
+//             Surface: albedo, alpha, normal (world), geometricNormal (macro normal for shadow bias),
+//             roughness, metalness, emissive, ao, translucency,
 //             specularIntensity, clearcoat, clearcoatRoughness, clearcoatNormal, sheenColor, sheenRoughness, envIntensity
 //   output:   fn materialOutput( in: FragInput, s: Surface, r: ptr<function, FragResult> )   (optional)
 //             runs after lighting: r.color (vec4f, rgb = lit radiance), r.velocity, r.mask. Set `lit: false`

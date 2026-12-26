@@ -76,6 +76,46 @@ await rejectOtherChores( 'crank' );
 assert.ok( s.flags.keeperDuty.inspected );
 assert.equal( s.lamp.lit, false, 'inspection does not secretly ignite the lamp' );
 assert.ok( s.keeper.note.text.includes( 'full' ) && s.keeper.note.text.includes( 'trimmed' ), 'sound apparatus does not require invented repairs' );
+// Step into a working stance instead of winding at the inspection distance.
+// The controls must be usable from open floor without a hatch rail between
+// the keeper and the cabinet, including a direct approach at walking distance.
+const hatchRails = colliders.boxes.filter( b => b.tag === 'hatchRail' );
+assert.equal( hatchRails.length, 3, 'the hatch guard is present' );
+const crossesRail = ( from, to ) => {
+	const p = new E.Vector3();
+	for ( let i = 0; i <= 100; i ++ ) {
+		p.copy( from ).lerp( to, i / 100 );
+		for ( const b of hatchRails ) {
+			const [ x, z ] = colliders._toLocal( b, p.x, p.z );
+			if ( Math.abs( x ) < b.half.x + .02 && Math.abs( z ) < b.half.z + .02 ) return true;
+		}
+	}
+	return false;
+};
+// The machine belongs on the side the keeper arrives at, not behind the column.
+const fromDoor = Math.atan2( Math.sin( TOWER.crankAngle - TOWER.galleryDoor ), Math.cos( TOWER.crankAngle - TOWER.galleryDoor ) );
+assert.ok( Math.abs( fromDoor ) < Math.PI / 3, 'the crank faces the balcony door side of the lantern' );
+for ( const radius of [ 1.3, 1.7 ] ) for ( const offset of [ -.15, 0, .45 ] ) {
+	const angle = TOWER.crankAngle + offset;
+	player.position.set(Math.cos(angle)*radius,TOWER.deck,Math.sin(angle)*radius);
+	const intended = player.position.clone();
+	colliders.resolveCapsule(player.position,.3,1.75);
+	assert.ok(player.position.distanceTo(intended)<1e-6,'open-deck approach clears the pedestal and hatch guard');
+	assert.equal(colliders.groundHeightAt(player.position.x,player.position.z,TOWER.deck+.1),TOWER.deck);
+	for ( const target of [ TOWER.crank, s.keeper.at ] ) {
+		assert.ok(!crossesRail(player.position,target),'no hatch guard stands between the keeper and the controls');
+	}
+	camera.position.copy(player.position).add(new E.Vector3(0,1.62,0));
+	camera.lookAt(TOWER.crank); camera.updateMatrixWorld();
+	assert.equal(s.interact.pick()?.id,'crank','aiming at the crank selects winding from the open deck');
+	assert.equal(s.towerTravel.canUse(false),false,'working at the machine does not offer stair travel');
+}
+player.position.set(Math.cos(TOWER.crankAngle+.45)*1.3,TOWER.deck,Math.sin(TOWER.crankAngle+.45)*1.3);
+for(let i=0;i<5;i++)colliders.resolveCapsule(player.position,.3,1.75);
+const windingPosition=player.position.clone();colliders.resolveCapsule(player.position,.3,1.75);
+assert.ok(player.position.distanceTo(windingPosition)<1e-6,'the resolved winding stance clears the real optic and hatch collisions');
+assert.equal(colliders.groundHeightAt(player.position.x,player.position.z,TOWER.deck+.1),TOWER.deck,'winding stance stays on the lantern floor');
+camera.position.copy(player.position).add(new E.Vector3(0,1.62,0));
 s.save(); s._restore( s.loadSave() );
 only( 'crank' );
 assert.equal( storyGuidance( s ).label, 'Winding crank' );

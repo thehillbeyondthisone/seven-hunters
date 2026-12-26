@@ -1,6 +1,7 @@
 import { Vector2, Vector4, Box3, Frustum, Matrix4, Vector3, Sphere } from '../engine/index.js';
 import { InstancedBufferGeometry, BufferAttribute, InstancedBufferAttribute } from '../engine/geometry/index.js';
 import { UniformBlock, ShaderModule } from '../engine/webgpu.js';
+import { projectionDistanceScale } from './ProjectionLOD.js';
 
 // Continuous distance-dependent LOD (Strugar 2010) quadtree grid.
 // A single G x G grid mesh is instanced for every selected node. Vertices near the
@@ -29,6 +30,7 @@ export class CDLOD {
 		center = null, // optional fixed world bounds for root grid { x, z, size }
 		prefix = 'cdlod', // WGSL name prefix of this instance's module
 		stitchEdges = false, // expose neighboring LODs for heightfields with steep relief
+		referenceFov = null, // optional projected-detail refinement below this vertical FOV
 	} = {} ) {
 
 		this.G = gridSize;
@@ -39,6 +41,8 @@ export class CDLOD {
 		this.heightBounds = heightBounds;
 		this.fixedRoot = center;
 		this.stitchEdges = stitchEdges;
+		this.referenceFov = referenceFov;
+		this.distanceScale = 1;
 
 		this.ranges = [];
 		const morph = [];
@@ -62,6 +66,7 @@ export class CDLOD {
 		const Cap = P[ 0 ].toUpperCase() + P.slice( 1 );
 		this.params = new UniformBlock( Cap + 'Params', {
 			morph: [ `vec4f[${ levels }]`, morph.map( ( m, l ) => new Vector4( m.x, m.y, spacings[ l ], 0 ) ) ],
+			distanceScale: [ 'f32', 1 ],
 		}, { label: P } );
 		this.module = new ShaderModule( {
 			name: P,
@@ -98,7 +103,7 @@ fn ${ P }Morph( node: vec4f, grid: vec2f, viewPos: vec3f, y0: f32 ) -> ${ Cap }V
 	let p = node.xy + grid * node.z;
 	let idx = floor( p / h + 1e-3 );
 	let snapped = idx * h;
-	let dist = length( viewPos - vec3f( snapped.x, y0, snapped.y ) );
+	let dist = length( viewPos - vec3f( snapped.x, y0, snapped.y ) ) * ${ P }.distanceScale;
 	let morphK = clamp( ( dist - m.x ) * m.y, 0.0, 1.0 );
 	let odd = fract( idx * 0.5 ) * 2.0;
 	var o: ${ Cap }Vertex;
@@ -204,6 +209,8 @@ fn ${ P }Morph( node: vec4f, grid: vec2f, viewPos: vec3f, y0: f32 ) -> ${ Cap }V
 		this._mat.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
 		this._frustum.setFromProjectionMatrix( this._mat, camera.coordinateSystem, camera.reversedDepth );
 		camera.getWorldPosition( this._cam );
+		this.distanceScale = this.referenceFov ? projectionDistanceScale( camera, this.referenceFov ) : 1;
+		this.params.fields.distanceScale.value = this.distanceScale;
 
 		this.count = 0;
 		this.lodCounts.fill( 0 );
@@ -320,7 +327,7 @@ fn ${ P }Morph( node: vec4f, grid: vec2f, viewPos: vec3f, y0: f32 ) -> ${ Cap }V
 		const dx = Math.max( box.min.x - c.x, 0, c.x - box.max.x );
 		const dy = Math.max( box.min.y - c.y, 0, c.y - box.max.y );
 		const dz = Math.max( box.min.z - c.z, 0, c.z - box.max.z );
-		return dx * dx + dy * dy + dz * dz <= r * r;
+		return ( dx * dx + dy * dy + dz * dz ) * this.distanceScale ** 2 <= r * r;
 
 	}
 

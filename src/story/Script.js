@@ -108,8 +108,8 @@ export const OBS = {
 //   node: { her: 'MESSAGE', options: [ { code?: n, text, minutes, next } ], end? }
 export const CALL = 'FLANNAN FLANNAN K';
 export const SIGNAL_UI = {
-	title: 'The signal book',
-	callHint: 'K means “answer”. Reply at the signal lamp on the balcony.',
+	title: 'Your reply',
+	callHint: 'Someone is calling. Answer at the signal lamp on the balcony.',
 	replyHint: 'Your turn to answer',
 	replyInstruction: 'Choose your reply. The lamp sends it for you.',
 	readingHint: 'Reply at the signal lamp on the balcony',

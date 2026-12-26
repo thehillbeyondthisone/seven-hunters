@@ -201,7 +201,7 @@ export class StoryUI {
 	}
 
 	// a page on the layer; resolves with what done( value ) is given
-	_page( build, { dismiss = true, cls = '', dismissKeys = [ 'Escape', 'KeyE', 'Enter' ], trapFocus = true, focusSelector = 'button:not(:disabled), summary, a[href], select, input' } = {} ) {
+	_page( build, { dismiss = true, cls = '', dismissKeys = [ 'Escape', 'KeyE', 'Enter' ], trapFocus = true, focusSelector = 'button:not(:disabled), summary, a[href], select, input', paginate = true } = {} ) {
 
 		return new Promise( ( resolve ) => {
 
@@ -249,7 +249,7 @@ export class StoryUI {
 			build( page, done );
 			window.addEventListener( 'keydown', key, true );
 			this.layer.append( wrap );
-			paperDeck( page, () => this.onPaper?.( { kind: 'turn' } ) );
+			if ( paginate ) paperDeck( page, () => this.onPaper?.( { kind: 'turn' } ) );
 			this.onPaper?.( { kind: 'open', title: page.getAttribute( 'aria-label' ) || page.querySelector( 'h1, h2' )?.textContent || '' } );
 			void wrap.offsetWidth;
 			wrap.classList.add( 'is-on' );
@@ -402,7 +402,8 @@ export class StoryUI {
 			if ( Number.isFinite( moveHint?.top ) && moveHint.width > 0 ) insets.bottom=Math.max(insets.bottom,window.innerHeight-moveHint.top+30);
 		}
 		const pos = target && projectGuidance( target.at, camera, window.innerWidth, window.innerHeight, insets );
-		const hidden = ! pos || this.open || hasPrompt && pos.onScreen && pos.distance < 3;
+		const stairPrompt = hasPrompt && [ 'towerUp', 'towerDown' ].includes( target?.id );
+		const hidden = ! pos || this.open || stairPrompt || hasPrompt && pos.onScreen && pos.distance < 3;
 		guide.guideEl.classList.toggle( 'is-visible', ! hidden );
 		if ( hidden ) return;
 		// Identity, not position: moving stair markers and brief modal/aim hides must
@@ -461,6 +462,13 @@ export class StoryUI {
 
 	}
 
+	// A signal exchange keeps the sea in view. The round mask belongs only to
+	// the handheld telescope; a tiny lamp point echoes the actual shutter.
+	signalView( active, incoming = 0, outgoing = 0 ) {
+		this.root.classList.toggle( 'is-signalling', active );
+		this.root.style.setProperty( '--sh-signal-light', Math.max( incoming, outgoing ).toFixed( 3 ) );
+	}
+
 	strip( s ) {
 
 		if ( ! s ) {
@@ -515,8 +523,57 @@ export class StoryUI {
 
 	}
 
+	// The watch and notes share the packet's pause. They never set a read
+	// flag, advance a duty or write an unfinished observation to the log.
+	_watchNotes( page, { time, date, duty, entries } ) {
+		page.append( el( 'h2', 'sh-page-title', 'Watch notes' ) );
+		const block = el( 'div', 'sh-watch-heading' );
+		const dial = el( 'div', 'sh-watch-dial' );
+		dial.setAttribute( 'aria-hidden', 'true' );
+		for ( let i = 1; i <= 12; i++ ) {
+			const number = el( 'span', '', String( i ) );
+			number.style.left = ( 50 + 36 * Math.sin( i * Math.PI / 6 ) ) + '%';
+			number.style.top = ( 50 - 36 * Math.cos( i * Math.PI / 6 ) ) + '%';
+			dial.append( number );
+		}
+		const [ h, m ] = time.split( '.' ).map( Number );
+		const hour = el( 'i', 'sh-hour' ), minute = el( 'i', 'sh-minute' );
+		hour.style.transform = `rotate(${ h % 12 * 30 + m / 2 }deg)`;
+		minute.style.transform = `rotate(${ m * 6 }deg)`;
+		dial.append( hour, minute );
+		block.append( dial, el( 'span', '', time + ' · ' + date ) );
+		page.append( block );
+		if ( duty ) page.append( el( 'p', 'sh-page-p sh-current-duty', duty ) );
+		for ( const [ at, entry ] of entries ) {
+			const row = el( 'div', 'sh-journal-row' );
+			row.append( el( 'span', 'sh-journal-t', at ), el( 'span', 'sh-journal-text', entry ) );
+			page.append( row );
+		}
+	}
+
+	_foldedChart( page, chart ) {
+		page.append( el( 'h2', 'sh-page-title', chart.title ) );
+		const figure = el( 'button', 'sh-folded-chart' );
+		const image = el( 'img' );
+		image.src = chart.image; image.alt = chart.alt;
+		const label = el( 'span', '', 'Inspect the folds' );
+		const windowEl = el( 'span', 'sh-chart-window' );
+		windowEl.append( image );
+		figure.append( windowEl, label );
+		// Inspect each quarter in reading order, then return to the full sheet.
+		let fold = 0;
+		figure.addEventListener( 'click', () => {
+			fold = ( fold + 1 ) % 5;
+			image.style.transform = fold ? `translate(${ fold % 2 ? 50 : -50 }%, ${ fold <= 2 ? 50 : -50 }%) scale(2)` : '';
+			label.textContent = !fold ? 'Inspect the folds' : fold < 4 ? `Fold ${ fold } of 4 · Next fold` : 'Fold 4 of 4 · Whole chart';
+			this.onPaper?.( { kind: 'turn' } );
+		} );
+		page.append( figure, el( 'p', 'sh-page-p sh-current-duty', 'Eilean Mòr. The landing steps are on the east. Follow the tramway up to the light.' ) );
+		page.append( el( 'p', 'sh-paper-source', chart.provenance ) );
+	}
+
 	// One page with a packet index and individual papers. Switching papers never resumes the sea.
-	packet( papers, read = [], onRead = () => {} ) {
+	packet( papers, read = [], onRead = () => {}, kit = null ) {
 
 		return this._page( ( page, done ) => {
 
@@ -524,7 +581,13 @@ export class StoryUI {
 
 				page._paper?.destroy();
 				page.innerHTML = '';
-				if ( paper ) {
+				if ( kit && ( paper === 'watch' || paper === 'chart' ) ) {
+					if ( paper === 'watch' ) this._watchNotes( page, kit );
+					else this._foldedChart( page, kit.chart );
+					const back = el( 'button', 'sh-btn is-quiet', 'Back to the packet' );
+					back.addEventListener( 'click', () => render() );
+					page.append( back );
+				} else if ( paper ) {
 
 					page.append( el( 'h2', 'sh-page-title', paper.title ) );
 					if ( paper.sources ) page.append( el( 'p', 'sh-paper-kind', 'Historical background · Written for the game' ) );
@@ -552,6 +615,14 @@ export class StoryUI {
 
 					page.append( el( 'h2', 'sh-page-title', 'The papers in your coat' ), el( 'p', 'sh-page-p', 'Your letter and posting, the last relief’s account, and notes for finding your feet. Read whatever you wish.' ) );
 					const options = el( 'div', 'sh-options' );
+					if ( kit ) {
+						for ( const [ key, label ] of [ [ 'watch', 'Pocket watch & notes' ], [ 'chart', 'Unfold the island chart' ] ] ) {
+							const button = el( 'button', 'sh-option' );
+							button.append( el( 'span', 'sh-option-label', label ) );
+							button.addEventListener( 'click', () => render( key ) );
+							options.append( button );
+						}
+					}
 					for ( const p of papers ) {
 
 						const b = el( 'button', 'sh-option' );
@@ -792,12 +863,13 @@ export class StoryUI {
 
 	}
 
-	choose( { title, intro = '', options, cancel = 'Not now' } ) {
+	choose( { title, intro = '', translation = '', language = '', options, cancel = 'Not now', cls = '' } ) {
 
 		return this._page( ( page, done ) => {
 
 			page.append( el( 'h2', 'sh-page-title', title ) );
 			if ( intro ) page.append( el( 'p', 'sh-page-p sh-page-intro', intro ) );
+			if ( translation ) page.append( el( 'p', 'sh-strip-translation', `${ language || 'Translation' } · ${ translation }` ) );
 			const list = el( 'div', 'sh-options' );
 			for ( const o of options ) {
 
@@ -818,7 +890,7 @@ export class StoryUI {
 
 			}
 
-		}, { cls: 'is-choose', dismiss: !! cancel, trapFocus: ! cancel } );
+		}, { cls: `is-choose ${ cls }`, dismiss: !! cancel, trapFocus: cls.includes( 'is-signal-reply' ) || ! cancel, paginate: ! cls.includes( 'is-signal-reply' ) } );
 
 	}
 

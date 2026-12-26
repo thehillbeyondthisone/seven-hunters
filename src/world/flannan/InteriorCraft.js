@@ -42,14 +42,17 @@ export function keeperChair( B, x, F, z, ry = 0, seed = .4 ) {
 
 // A small cloth surface whose normals follow its folds, rather than a flat box.
 export function clothSurface( B, sample, material = linen, cols = 28, rows = 20 ) {
+  const length = (a,b) => Math.hypot(...a.map((x,i)=>x-b[i]));
+  const width = length(sample(0,.5),sample(1,.5)), depth = length(sample(.5,0),sample(.5,1));
   const part = gridPart( cols, rows, ( i, j ) => {
     const u = i/cols, v = j/rows, p = sample(u,v), pu = sample(u+.0001,v), pv = sample(u,v+.0001);
     const a = pu.map((x,k)=>x-p[k]), b=pv.map((x,k)=>x-p[k]);
     const n = [a[2]*b[1]-a[1]*b[2],a[0]*b[2]-a[2]*b[0],a[1]*b[0]-a[0]*b[1]];
     const length=Math.hypot(...n)||1;
-    return {p,n:n.map(x=>x/length),uv:[u,v]};
+    return {p,n:n.map(x=>x/length),uv:[u*width,v*depth]};
   });
-  B.part( 'hard', part, 0, 0, 0, material );
+  // -2 in the metalness slot distinguishes fabric within the station batch.
+  B.part( 'hard', part, 0, 0, 0, { ...material, data: [ material.data[0], 0, -2, .94 ] } );
 }
 
 export function roomJoinery( B, R, F ) {

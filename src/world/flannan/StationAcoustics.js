@@ -31,6 +31,10 @@ export function stationAcoustics( p, houseOpen = 0, galleryOpen = 0 ) {
 	const heightAboveRoom = Math.max( 0, p.y - T.floor - 1.62 );
 	const clockAudibility = inRoom ? 1 : westRoom ? .2*Math.exp(-(Math.abs(p.x)-9)/5) : shaft * .42 * Math.exp( -heightAboveRoom / 3.2 );
 	const depthBelowLantern = Math.max( 0, T.deck + 1.62 - p.y );
-	const machineAudibility = lantern + walkway * .58 + shaft * .72 * Math.exp( -depthBelowLantern / 6 );
-	return { indoor, inRoom, inLantern, onWalkway, shaft, lantern, walkway, shelter, clockAudibility, machineAudibility };
+	// Sound escapes most clearly through the gallery doorway. The closed drum
+	// and glazing attenuate it; the hatch carries a duller trace down the shaft.
+	const doorway = clamp( galleryOpen ) * Math.exp( -galleryDistance / 1.5 );
+	const machineAudibility = lantern + walkway * ( .14 + .7 * doorway ) + shaft * .72 * Math.exp( -depthBelowLantern / 6 );
+	const machineCutoff = 6000 - 4300 * shaft - walkway * ( 4800 - 3200 * doorway );
+	return { indoor, inRoom, inLantern, onWalkway, shaft, lantern, walkway, shelter, clockAudibility, machineAudibility, machineCutoff };
 }

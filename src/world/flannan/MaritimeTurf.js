@@ -1,6 +1,7 @@
 import { Texture } from '../../engine/gpu/Texture.js';
 import { ShaderModule } from '../../engine/gpu/Shader.js';
 import { smoothstep } from '../../util/Noise.js';
+import { gustModule } from '../../weather/Gust.js';
 
 // Visual exposure proxy, not a wind simulation or a historical plant survey.
 // One cached 4 m RGBA map: shelter from +X, -X, +Z, -Z. No per-frame CPU work.
@@ -75,7 +76,7 @@ export function acquireMaritimeTurf( terrain, colliders = null ) {
 	if ( ! field ) {
 		field = buildTurfShelter( terrain, colliders );
 		field.texture = new Texture( { label: 'maritimeTurfShelter', width: field.res, height: field.res, format: 'rgba8unorm', data: field.data } );
-		field.module = new ShaderModule( { name: 'maritimeTurf', bindings: { maritimeTurfShelter: { texture: field.texture } }, code: /* wgsl */`
+		field.module = new ShaderModule( { name: 'maritimeTurf', deps: [ gustModule ], bindings: { maritimeTurfShelter: { texture: field.texture } }, code: /* wgsl */`
 fn maritimeShelterAt( xz: vec2f ) -> vec4f {
 	return textureSampleLevel( maritimeTurfShelter, smpLinearClamp, ( xz - ${ Number( terrain.origin ).toFixed( 6 ) } ) / ${ Number( terrain.size ).toFixed( 6 ) }, 0.0 );
 }
@@ -113,7 +114,11 @@ fn maritimeTurfTone( dry: f32 ) -> vec3f {
 	return mix( green, vec3f( .225, .193, .107 ), smoothstep( .58, .92, dry ) * .67 );
 }
 fn maritimeGust( xz: vec2f, time: f32 ) -> f32 {
-	return .5 + .28 * sin( dot( xz, vec2f( .19, .12 ) ) - time * 1.1 )
-		+ .22 * sin( dot( xz, vec2f( -.11, .27 ) ) - time * .67 );
+	// Short waves rolling downwind inside the island's shared gust: a lull is nearly still,
+	// and a gust can be watched crossing the turf before it arrives.
+	let along = dot( xz, frame.windDir );
+	let across = dot( xz, vec2f( -frame.windDir.y, frame.windDir.x ) );
+	let waves = .5 + .28 * sin( along * .21 + across * .06 - time * 1.1 ) + .22 * sin( along * .18 - across * .19 - time * .67 );
+	return gustAt( xz, time ) * ( .7 + .6 * waves );
 }
 `;

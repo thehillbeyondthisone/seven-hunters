@@ -1,4 +1,5 @@
 import { GATE_REVEAL_SECONDS } from '../src/story/FirstWatchRevision.js';
+import { walkingArc } from './helpers/lantern-route.mjs';
 // The demo's night played through (no GPU): the Story director on the real station, terrain, colliders,
 // player and lamp, with its pages answered by script (the code book: the first answer each time, unless
 // SAY_NAME, then the island's name at the end). Checks the beats in order, the Watcher's exchange, the
@@ -158,10 +159,6 @@ const step = ( sec, dt = 1 / 30 ) => {
 	for ( let t = 0; t < sec; t += dt ) {
 		G.time.value += dt; query.resultTime = G.time.value; query.version++;
 		for ( let i = 0; i < query.n; i++ ) { const j = i*4; query.cpu[j] = ( i % 3 - 1 ) * .5; query.cpu[j+3] = terrainData.heightAt( query.resultInputs[j], query.resultInputs[j+1] ); }
-		if ( story.guidedSignal.active && [ 'practice', 'reply' ].includes( story.guidedSignal.phase ) && ! story.guidedSignal.cooldown && ! story.guidedSignal._pulse ) {
-			const chunk = story.guidedSignal.chunk;
-			if ( chunk && ! chunk.complete ) story.guidedSignal.flash( chunk.code[ chunk.symbol ] );
-		}
 		if ( ! story.islandReveal.active && ! story.cinematic ) player.update( dt );
 		story.update( dt );
 
@@ -224,11 +221,7 @@ if ( process.argv.includes( '--weather-walk' ) ) {
 	const H = TOWER.hatch, hc = Math.cos( H.angle ), hs = Math.sin( H.angle );
 	const hp = d => [ hc*H.r-hs*d, hs*H.r+hc*d ];
 	const top = hp( H.run+.15 ), topA = Math.atan2( top[1], top[0] );
-	const arc = ( r, from, to ) => {
-		const delta = Math.atan2( Math.sin( to-from ), Math.cos( to-from ) );
-		const n = Math.max( 1, Math.ceil( Math.abs( delta )/.25 ) );
-		return Array.from( { length: n }, ( _, i ) => at( r, from+delta*(i+1)/n ) );
-	};
+	const arc = ( r, from, to ) => walkingArc( TOWER, r, from, to, .25 );
 	for ( const round of [ 33, 42, 45 ] ) {
 		const daylight = round === 33;
 		story.h = round; story.beat = daylight ? 'd2weather' : 'd2sleep';
@@ -249,6 +242,9 @@ if ( process.argv.includes( '--weather-walk' ) ) {
 		// from there before continuing toward the nearby gallery door.
 		walk( [ at(1.9,Math.atan2(player.position.z,player.position.x)) ], 'lantern arrival', .2 );
 		if ( ! daylight ) {
+			// Step beside the hatch rail before approaching the short crank grip.
+			const windingAngle = TOWER.crankAngle + .45;
+			walk( [ ...arc(1.9,Math.atan2(player.position.z,player.position.x),windingAngle), at(1.3,windingAngle) ], 'winding stance', .02 );
 			face( TOWER.crank ); keys.add('KeyE'); step(12); keys.delete('KeyE');
 			ok( story.lamp.lit && story.lamp.wind > startWind, 'the working lamp is tended during the walking round' );
 		}
@@ -388,11 +384,9 @@ ok( story.beat === 'room', `in the yard: '${ story.beat }'` );
 player.position.set( - 3, TOWER.floor, 3 );
 step( 0.2 );
 ok( story.beat === 'letter', `in the keepers' room: '${ story.beat }'` );
-ok( storyGuidance( story )?.id === 'letter', 'the letter objective marks the actual desk item' );
+ok( storyGuidance( story )?.id === 'handLamp', 'inside the room, the lantern is the single next waypoint' );
 step( 2.5 );
 ok( shown.arrivalLine?.text.includes( 'Three chairs' ), 'the room arrival takes over from the yard passage without taking control' );
-await item( 'letter' ).use();
-ok( story.beat === 'light' && shown.read.includes( S.LETTER.title ), 'the Board\'s letter read: now light the lamp' );
 
 // the storm lantern on the table: looked at from across it, taken
 ok( ! handLamp.carried && item( 'handLamp' ).when(), 'the storm lantern stands on the table' );
@@ -403,6 +397,9 @@ step( 0.1 );
 ok( story.interact.current && story.interact.current.id === 'handLamp', `looking at it, the prompt: '${ story.interact.current && story.interact.current.id }'` );
 item( 'handLamp' ).use();
 ok( handLamp.carried && ! item( 'handLamp' ).when(), 'the lantern taken' );
+ok( storyGuidance( story )?.id === 'letter', 'after collecting the lantern, the letter waypoint marks the actual desk item' );
+await item( 'letter' ).use();
+ok( story.beat === 'light' && shown.read.includes( S.LETTER.title ), 'the Board\'s letter read: now light the lamp' );
 
 // in the lantern, the lens is found looking at it at eye level (its focal plane is above your head)
 {
@@ -468,7 +465,7 @@ await item( 'telescope' ).use();
 ok( story.hasTelescope && ! st.moving.telescope.visible, 'the telescope taken from the sill' );
 player.position.set( TOWER.signalStand.x, TOWER.deck, TOWER.signalStand.z );
 item( 'signal' ).use();
-ok( story.signal && story.guidedSignal.active, 'first contact begins with the demonstrated shutter lesson' );
+ok( story.signal && story.watcher.state === 'sending' && ! story.watcher.manualReply, 'first contact begins receiving the story without a shutter lesson' );
 const t0 = story.h;
 for ( let i = 0; i < 6000 && story.watcher.state !== 'done'; i ++ ) {
 
@@ -481,9 +478,10 @@ const said = story.watcher.log.filter( ( l ) => l.from === 'you' ).map( ( l ) =>
 ok( story.watcher.state === 'done' && said.length >= 4, `the exchange: ${ said.length } answers from you, ${ clockText( t0 ) } to ${ clockText( story.h ) }` );
 console.log( '     you sent: ' + said.join( ' / ' ) );
 ok( story.rows.some( ( r ) => r[ 1 ].includes( 'Signals exchanged' ) ), 'the journal has it' );
-step( 2.5 );
+ok( story.signal && story._leaveIn > 3.5, 'the completed exchange leaves its final line available to read' );
+step( story._leaveIn + .1 );
 ok( ! story.signal && input.enabled, 'back from the signal lamp' );
-ok( story.guidedSignal.state.practised && story.guidedSignal.state.firstReplyDone, 'practice and the exact chosen first reply were sent manually' );
+ok( said[ 0 ] === S.WATCHER.nodes[ S.WATCHER.start ].options[ 0 ].text && ! story.watcher.manualReply, 'the exact selected first reply is sent automatically' );
 ok( story.beat === 'gate-secure', 'the completed contact leads to the required rope task' );
 player.position.set( STATION.eastGate.x - 1, STATION.yard, STATION.eastGate.z ); item( 'gate' ).use();
 ok( story.firstWatch.state.initialSecured && story.flags.gateRopes[ 0 ].secured, 'Walter establishes the closed, rope-secured gate himself' );
@@ -496,10 +494,15 @@ ok( ! story._obsDue() && ! story.goal().includes( 'barometer' ), 'six o’clock 
 let bell = false;
 const onWarn = app.lamp.onWarning;
 app.lamp.onWarning = () => { bell = true; onWarn(); };
-for ( let i = 0; i < 400 && ! bell; i ++ ) step( 1 );
-ok( bell && story.goal().includes( 'weight is nearly down' ), `${ clockText( story.h ) }: the bell, '${ story.goal() }'` );
-for ( let i = 0; i < 400 && app.lamp.wind < 1; i ++ ) item( 'crank' ).onHold( 1 / 30 );
-ok( app.lamp.wind > 0.99 && story.goal() !== S.GOALS.bell, 'wound again' );
+const checkWindingBell = () => {
+	for ( let i = 0; i < 400 && ! bell; i ++ ) step( 1 );
+	ok( bell && story.goal().includes( 'weight is nearly down' ), `${ clockText( story.h ) }: the bell, '${ story.goal() }'` );
+	for ( let i = 0; i < 400 && app.lamp.wind < 1; i ++ ) item( 'crank' ).onHold( 1 / 30 );
+	ok( app.lamp.wind > 0.99 && story.goal() !== S.GOALS.bell, 'wound again' );
+};
+// Naming the island brings the haar forward. The shorter conversation can
+// reach its gate reveal before the first warning, and that scene caps time.
+if ( ! SAY_NAME ) checkWindingBell();
 
 // the haar
 while ( story.h < story.haar + 0.1 ) {
@@ -526,6 +529,7 @@ ok( storyGuidance( story )?.id === 'galleryDoor', 'the gate objective routes thr
 app.lamp.wind = gateWind;
 item( 'gate' ).use();
 ok( story.beat === 'night' && story.doors.gate[ 0 ].target === 0 && story.flags.gateRopes[ 0 ].secured, 'the same gate is closed and rope-secured again' );
+if ( SAY_NAME ) checkWindingBell();
 
 // to dawn
 ok( ! story._obsDue() && ! story.obs[ 18 ] && ! story.obs[ 21 ], 'the first watch reaches dawn without six or nine o’clock observations' );
@@ -553,7 +557,7 @@ async function exchange() {
 	player.position.set( TOWER.signalStand.x, TOWER.deck, TOWER.signalStand.z );
 	item( 'signal' ).use();
 	for ( let i = 0; i < 6000 && story.watcher.state !== 'done'; i ++ ) { step( 0.1 ); await new Promise( r => setImmediate( r ) ); }
-	step( 2.5 );
+	step( story._leaveIn + .1 );
 }
 await item( 'kitchenDoor' ).use();
 await item( 'kitchenStove' ).use();
@@ -719,8 +723,8 @@ story.clearSave();
 	reader.watcher.appear(); reader.watcher.answer(); reader._hurry = true;
 	let finalStrip; reader.ui.strip = strip => { finalStrip = strip; };
 	reader._updateWatcher( 0, 0 );
-	ok( reader.watcher.state === 'done' && reader._leaveIn >= 3.5 && finalStrip.text === 'GOOD NIGHT. KEEP THE LIGHT BURNING.' && /leave the signal lamp/.test( finalStrip.hint ),
-		'input-completed final Morse stays readable and explains how to leave' );
+	ok( reader.watcher.state === 'done' && reader._leaveIn >= 4 && finalStrip.text === 'GOOD NIGHT. KEEP THE LIGHT BURNING.' && /Step away/.test( finalStrip.hint ),
+		'input-completed final message stays readable and explains how to leave' );
 }
 
 console.log( fails ? `${ fails } failed` : 'all passed' );

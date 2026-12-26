@@ -80,7 +80,7 @@ export class WeightDriveCutscene {
 			from = 'The driving weight';
 			text = 'The iron weights descend through the column, drawing the cable through the clockwork.';
 		} else if ( shot === 'optic' ) {
-			cam.position.set( Math.cos( TOWER.crankAngle ) * 1.85, TOWER.deck + 1.65, Math.sin( TOWER.crankAngle ) * 1.85 );
+			cam.position.set( Math.cos( TOWER.crankView ) * 1.85, TOWER.deck + 1.65, Math.sin( TOWER.crankView ) * 1.85 );
 			cam.lookAt( new Vector3( 0, s.station.focal - .10, 0 ) );
 			from = 'The revolving apparatus';
 			text = s.lamp.lit ? 'Their fall turns the optic. The flame stays at the centre.' : 'Their fall turns the optic. The burner is still unlit.';

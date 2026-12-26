@@ -78,7 +78,7 @@ export class ArrivalConversation {
 	get hint() {
 		if ( ! this.active ) return '';
 		return this.s.app.isMobile ? 'Read papers · Next remark — Continue the handover'
-			: 'B — Papers     Enter — Next remark';
+			: 'Press any key to continue';
 	}
 	// One deliberate input advances one remark. Calls before a newly displayed
 	// remark has had a frame to appear are consumed, preventing a double activation

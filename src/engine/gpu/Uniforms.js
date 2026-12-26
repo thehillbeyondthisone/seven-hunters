@@ -269,6 +269,14 @@ export class UniformBlock {
 
 	}
 
+	// the GPU wrote to the buffer: the next upload sends everything, changed or not
+	invalidate() {
+
+		this._token = undefined;
+		if ( this._last ) this._last.fill( 0xffffffff );
+
+	}
+
 	// upload when anything changed since the last upload (cheap compare of the packed words)
 	// token: calls with the same token as the previous upload skip the repack (the caller knows
 	// nothing ran in between, see BindingSet.getBindGroup)

@@ -65,7 +65,9 @@ export class DomesticCraft {
 		if ( ! this.props ) return;
 		const { models: m } = this.props, s = this.s, meal = this.meal, current = s.interact.current;
 		this.blocked = blocked;
-		this.action = ! blocked && this.next.active && s.app.input.down( 'KeyE' ) && this.next.mealStep()?.id === current?.id ? current.id : null;
+		// Outside breakfast there is no step, and often nothing is aimed at: two missing ids are not a match.
+		const step = this.next.active ? this.next.mealStep() : null;
+		this.action = ! blocked && step && current?.id === step.id && s.app.input.down( 'KeyE' ) ? step.id : null;
 		const t = clamp( s.interact.held / ( current?.hold || 1 ) ), carried = this.carrying, carry = carried || this.action ? this.carryPose() : null;
 		apply( m.kettle, carried ? carry : pose( meal.kettleAt === 'table' ? 'kettleTable' : 'kettleRest' ) );
 		apply( m.jug, pose( 'jugRest' ) ); apply( m.cup, pose( 'cupRest' ) ); apply( m.breadMain, pose( 'breadRest' ) );

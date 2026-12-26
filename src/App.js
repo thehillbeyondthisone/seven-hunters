@@ -8,6 +8,7 @@ import { configureSeaPreview } from './weather/SeaWeatherState.js';
 import { SeaWeather, stationShelter } from './weather/SeaWeather.js';
 import { ExtremeSea } from './weather/ExtremeSea.js';
 import { SeaDread } from './weather/SeaDread.js';
+import { gustAt } from './weather/Gust.js';
 import { CliffSurge } from './ocean/CliffSurge.js';
 import { CoastalSurge } from './ocean/CoastalSurge.js';
 
@@ -17,6 +18,7 @@ import { configureMobile } from './mobile/MobileOptions.js';
 import { CDLOD } from './core/CDLOD.js';
 import { G } from './core/Globals.js';
 import { Profiler } from './core/Profiler.js';
+import { AdaptiveResolution, FrameTimer } from './core/AdaptiveResolution.js';
 import { SceneWarmup, stageArrivalWarmup } from './core/SceneWarmup.js';
 import { SceneRenderer, LAYERS } from './core/SceneRenderer.js';
 import { DEPTH_FORMAT } from './engine/render/SceneRenderer.js';
@@ -98,6 +100,7 @@ import { SoundScape } from './audio/SoundScape.js';
 import { StationSound } from './audio/StationSound.js';
 import { stationAcoustics } from './world/flannan/StationAcoustics.js';
 import { stationLightBounds, handLampBounds } from './world/flannan/StationLighting.js';
+import { setFloorContacts } from './world/flannan/StationMaterials.js';
 import { configureHandLampLight, updateHandLampLight } from './station/HandLampLight.js';
 import { HandLampShadows } from './station/HandLampShadows.js';
 import { updateCameraVelocity, useStaticVelocity } from './post/CameraVelocity.js';
@@ -131,7 +134,9 @@ export class App {
 		}
 		this.isVRPreview = configurePreview( this.qs );
 		this.isWeatherPreview = configureSeaPreview( this.qs );
+		const chosenScale = this.qs.has( 'scale' ); // (configureMobile sets one too: a starting point, not a choice)
 		this.isMobile = configureMobile( this.qs );
+		this.autoResolution = ! chosenScale;
 		// The anachronistic dev toy has an exploration entry point; no story save is opened.
 		if ( this.qs.has( 'disco' ) ) this.qs.set( 'playground', '' );
 		if ( this.qs.has( 'devWeapons' ) || this.qs.has( 'playground' ) ) this.qs.set( 'nostory', '' );
@@ -223,6 +228,7 @@ export class App {
 		this.village = new Village( { scene, terrain: this.terrainData, colliders: this.colliders, build: this.flannan ? ( ctx, village ) => buildStation( { ...ctx, keeperStudy: true, morningStudy: this.qs.has( 'morningPreview' ) }, village ) : null } );
 		// the lens, the doors and gate, the lantern's glass (they move: meshes of their own)
 		if ( this.flannan ) assembleStation( this.village );
+		if ( this.flannan ) setFloorContacts( this.village.materials.stationFloor, this.colliders.boxes, TOWER.floor );
 		if ( this.flannan ) this.stationInterior = await loadInteriorArchive( this.village );
 		if ( this.flannan ) this.weatherInstruments = await loadWeatherInstruments( this.village );
 		if ( this.flannan && this.isArrivalAtmosphere ) this.village.materials.landingConcrete.uniforms.arrivalDetail.value = 1;
@@ -369,7 +375,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		installGroundBounce( { terrain: this.terrainGPU, clouds: this.clouds } );
 		this.sceneRenderer = new SceneRenderer( engine.meshRenderer, scene, camera );
 		// the water's refraction source: the scene below the water only, half resolution
-		this.refraction = new RefractionPass( { meshRenderer: engine.meshRenderer, scene, camera, sceneRenderer: this.sceneRenderer, scale: 0.5 } );
+		this.refraction = new RefractionPass( { meshRenderer: engine.meshRenderer, scene, camera, sceneRenderer: this.sceneRenderer, scale: 0.5, highestWater: compactWater ? null : ( sea ) => this.surface.highest( sea ) } );
 		if ( ! compactWater ) this.sceneRenderer.onBeforeWater = () => this.refraction.render( G.seaLevel.value );
 		if ( this.sky.background ) this.sceneRenderer.background = this.sky.background;
 		// lanterns, lamp posts, path lights, lit windows, the boat's cabin / navigation lights and the
@@ -460,6 +466,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 			hullMask: compactWater ? null : this.sceneRenderer.hullMaskRT.texture, hullMaskActive: compactWater ? null : this.sceneRenderer.hullMaskActive,
 		} );
 		this.waterMaterial.clouds = this.clouds;
+		this.waterMaterial.beacon = !! this.flannan;
 		this.ocean = new Mesh( this.oceanLOD.geometry, this.waterMaterial );
 		this.ocean.frustumCulled = false;
 		this.ocean.receiveShadow = true;
@@ -471,7 +478,14 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		// painted over by the water).
 		this.scene.traverse( ( o ) => {
 
-			if ( o.isMesh && ( o.name === 'village_fabric' || o.name === 'village_nets' || o.name === 'boat-trap' || o.name === 'boat-glass' || o.name === 'station-glass' ) ) o.layers.set( LAYERS.TRANSPARENT );
+			if ( ! o.isMesh ) return;
+			if ( o.name === 'village_fabric' || o.name === 'village_nets' || o.name === 'boat-trap' || o.name === 'boat-glass' || o.name === 'station-glass' ) o.layers.set( LAYERS.TRANSPARENT );
+			// The depthless flame, prism drum and hinged service pane need
+			// the sky behind them before blending, just like the outer sash.
+			if ( this.lamp && ( o.material === this.lamp.lensMaterial || o.material === this.lamp.burnerMaterial ) ) {
+				o.layers.set( LAYERS.TRANSPARENT );
+				o.renderOrder = o.material === this.lamp.burnerMaterial ? -2 : -1;
+			}
 
 		} );
 		// Terrain and water place their vertices in the vertex shader (CDLOD), so three's default motion
@@ -589,6 +603,8 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		G.exposure.value = this.settings.exposure;
 		if ( qs.has( 'scale' ) ) this.settings.renderScale = Number( qs.get( 'scale' ) ) || 1;
 		this.setRenderScale( this.settings.renderScale );
+		this.resolution = new AdaptiveResolution( { ceiling: this.isMobile ? Math.min( 0.7, this.settings.renderScale ) : 1, enabled: this.autoResolution } );
+		this.frameTimer = new FrameTimer();
 		// the Style Lab (src/style, docs/PLAN.md §4): ?style=poster | albumen | cyanotype
 		this.style = new StyleDirector( this );
 		this.style.set( qs.get( 'style' ) || 'photoreal' );
@@ -800,6 +816,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		let c;
 		if ( sunUp ) c = new Color( T[ 0 ], T[ 1 ], T[ 2 ] ).multiplyScalar( SUN_ILLUMINANCE * horizonFade );
 		else c = new Color( 0.6, 0.7, 1.0 ).multiplyScalar( 0.12 * G.night.value * this.moonLight );
+		// Under a cloud deck almost no light arrives straight from the sun or moon.
+		const o = a.overcast.value;
+		c.r *= 1 - o * 0.97; c.g *= 1 - o * 0.96; c.b *= 1 - o * 0.95;
 		G.sunColor.value.copy( c );
 		const irr = a.skyIrradiance;
 		const nightAmb = 0.012 * G.night.value * ( 0.35 + 0.65 * this.moonLight );
@@ -845,6 +864,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		}
 
 		H.lit = ! H.lit;
+		H.adjustWick?.();
 		if ( this.stationSound ) this.stationSound.handLamp( H.lit, H.lightPosition );
 		toast( H.lit ? 'You light the lantern' : 'You put the lantern out' );
 		if ( this.story ) this.story.save();
@@ -905,7 +925,12 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 	start() {
 
-		this.engine.start( ( dt, t ) => this.frame( dt, t ) );
+		this.engine.start( ( dt, t ) => {
+
+			this.adaptResolution();
+			this.frame( dt, t );
+
+		} );
 
 	}
 
@@ -1036,6 +1061,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		const eyes = this.nightVision;
 		const shielded = !! this.story?.firstWatch?.shieldsLantern;
 		eyes.update( dt, { night: G.night.value, outside, lit: !! this.handLamp?.lit && ! shielded, glow: shielded ? 0 : this.handLamp?.glow || 0,
+			glare: this.xr?.active || this.story?.signal || this.story?.cinematic ? 0 : eyes.lensGlare( this.camera, this.lamp ),
 			underwater: this.camera.position.y < ( this.cameraWaterHeight ?? 0 ),
 			paused: !! this.story?.ui.open || !! this.mobile?.paused || document.hidden } );
 		this.sky.darkAdaptation.value = eyes.strength;
@@ -1044,7 +1070,6 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 		this.atmosphere.update( dt, this.camera.position.y );
 		this.applyAtmosphereReadback();
-		if ( this.seaWeather ) this.seaWeather.applyLighting();
 		this.seaDread?.applyLighting();
 
 		// ---- water simulation
@@ -1107,7 +1132,16 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 		this.story?.next?.domestic?.update( dt, !! ( this.story.paused || this.story.ui.open || this.mobile?.paused || this.devMenu?.open || this.freeCam || this.ui?.ui?.photoMode || globalThis.document?.hidden ) );
 		this.keeperHands?.update(dt);
+		if ( this.flannan ) {
+			const door = this.village.station.moving.doors.find( d => d.name === 'house' );
+			const air = ( door?.open || 0 ) * Math.min( 1, G.windSpeed.value / 13 ) * ( .55 - .45 * G.windDir.value.x );
+			this.localLights.draught += ( air - this.localLights.draught ) * ( 1 - Math.exp( -dt * 3 ) );
+		}
+		this.localLights.overcast = this.atmosphere.overcast.value;
 		this.localLights.update( this.camera, dt );
+		const indoorBounds = this.flannan && this.camera.position.y < TOWER.deck - .4
+			? stationLightBounds( this.camera.position ) : null;
+		if ( this.haze ) this.haze.indoorBounds = indoorBounds;
 		this.roomAir?.update( this.camera );
 
 		// ---- render
@@ -1122,7 +1156,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 				? MathUtils.smoothstep( 0.2 - sunY, 0, 0.15 ) : 0;
 			const reveal = this.story?.islandReveal?.active;
 			this.post.flare.cloudGlare.value = evening * 0.7;
-			this.post.flare.strength.value = 1 + evening * ( reveal ? 14 : 9 );
+			this.post.flare.strength.value = indoorBounds ? 0 : 1 + evening * ( reveal ? 14 : 9 );
 			this.post.flare.anamorphic.value = evening * ( reveal ? 2 : 1.4 );
 			this.post.flare.setDepthHeight( this.sceneRenderer.sceneRT.height );
 			this.post.flare.update( this.camera, dt, { aboveWater: this.camera.position.y > ( this.cameraWaterHeight ?? 0 ) - 0.02 } );
@@ -1157,14 +1191,42 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 	}
 
-	// Internal render resolution relative to the output (0.5..1), set by hand: changing it re-creates
-	// the scene / post / cloud targets, so nothing adjusts it automatically.
-	setRenderScale( v ) {
+	// Internal render resolution relative to the output (0.5..1). Changing it re-creates the scene and
+	// post targets. The clouds start over at a new size, as blocks for a few frames, so automatic
+	// changes leave them at `cloudScale`.
+	setRenderScale( v, cloudScale = v ) {
 
-		const scale = MathUtils.clamp( Math.round( v * 20 ) / 20, 0.5, 1 );
-		this.settings.renderScale = scale;
-		this.post.setScale( scale );
-		if ( this.clouds ) this.clouds.resolutionScale = scale;
+		const step = ( s ) => MathUtils.clamp( Math.round( s * 20 ) / 20, 0.5, 1 );
+		this.settings.renderScale = step( v );
+		this.post.setScale( step( v ) );
+		if ( this.clouds ) this.clouds.resolutionScale = step( cloudScale );
+
+	}
+
+	// Automatic resolution on or off (Performance tab). Off keeps the present resolution.
+	setAutoResolution( on ) {
+
+		const r = this.resolution;
+		this.autoResolution = r.enabled = on;
+		if ( ! on ) return;
+		r.reset();
+		this.setRenderScale( r.scale );
+
+	}
+
+	// Only the running game calls this (start): benches and review shots keep the resolution they set.
+	adaptResolution() {
+
+		// (the true gap between frames: the engine caps dt)
+		const now = performance.now(), interval = now - ( this._lastFrameAt ?? now );
+		this._lastFrameAt = now;
+		const r = this.resolution, timer = this.frameTimer;
+		if ( ! r.enabled || this.qs.has( 'bench' ) ) return;
+		// (while the station's shaders still compile in the background, slow frames say nothing)
+		const active = ! document.hidden && ! this.xr?.active && ( ! this.sceneWarmup || this.sceneWarmup.ready );
+		const scale = r.update( { interval, gpu: timer.take(), timed: timer.enabled, active } );
+		if ( scale !== null ) this.setRenderScale( scale, r.ceiling );
+		if ( active ) timer.begin();
 
 	}
 
@@ -1173,6 +1235,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		if ( ! this.audio || ! this.audio.enabled ) return;
 		const cam = this.camera;
 		const p = cam.position;
+		const windGust = this.flannan ? gustAt( p.x, p.z, G.time.value, G.windDir.value ) : undefined;
 		const f = this._af || ( this._af = { fwd: new Vector3(), up: new Vector3() } );
 		cam.getWorldDirection( f.fwd );
 		f.up.set( 0, 1, 0 ).applyQuaternion( cam.quaternion );
@@ -1188,9 +1251,11 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 			( { indoor, inLantern, onWalkway, inRoom } = acoustic );
 			if ( this.stationSound ) this.stationSound.update( dt, {
 				...acoustic,
-				listener: p, lampGlow: this.lamp ? this.lamp.glow : 0, lensTurning: !! this.lamp && this.lamp.speed > 0.2,
-				indoor, inLantern, onWalkway, inRoom, roomClock: ROOM.clock, windGust: this.audio._gust ? this.audio._gust.v : 0.5, wind: G.windSpeed.value,
-				cliffSynced: !! this.cliffSurge, rain: this.seaWeather?.state.rain || 0,
+				listener: p, lampGlow: this.lamp ? this.lamp.glow : 0, lensTurning: !! this.lamp && this.lamp.speed > 0.2, lensSpeed: this.lamp?.speed || 0,
+				indoor, inLantern, onWalkway, inRoom, roomClock: ROOM.clock, windGust, wind: G.windSpeed.value,
+				cliffSynced: !! this.cliffSurge, rain: this.seaWeather?.active ? this.seaWeather.state.rain : 0,
+				windDir: G.windDir.value, fireLit: !!this.story?.flags?.nextWatch?.fireLit, banked: !!this.story?.flags?.nextWatch?.banked,
+				signalling: !!this.story?.signal, braced: !!this.keeperHands?.braced, carrying: !!this.handLamp?.carried, telescope: this.story?.tel || 0,
 			} );
 
 		}
@@ -1205,6 +1270,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 			coastDistance: coast,
 			waveHeight: this.shore.amplitude.value * 2,
 			windSpeed: G.windSpeed.value,
+			windGust,
 			windDir: G.windDir.value,
 			daylight: 1 - G.night.value,
 			nearPier: Math.abs( p.x - WORLD.pier.x ) < 12 && p.z > WORLD.pier.zStart - 5 && p.z < WORLD.pier.zEnd + 8,

@@ -58,7 +58,7 @@ app.story.photography.equipped=false;app.input.down=()=>false;
 const contact={index:0,position:new Vector3(1,2,3),quaternion:new Quaternion(),pose:'grip'};
 app.story.next={domestic:{handContacts:()=>[contact]}};hands.update(.1);
 assert.equal(hands.mode,'domestic','carried domestic objects keep their hand contact after E is released');
-app.story.next=null;app.handLamp.carried=true;app.handLamp.update(.1,camera);hands.update(.3);
+app.story.next=null;app.handLamp.carried=true;app.handLamp.lit=true;app.handLamp.update(.1,camera);hands.update(.3);
 assert.equal(hands.mode,'lantern');assert.equal(hands.hands[1].pose,'lanternBail');
 const wrist=app.handLamp.group.localToWorld(new Vector3().fromArray(authored.poses.lanternBail.wrist));
 assert.ok(hands.hands[1].sleeve.position.distanceTo(wrist)<1e-6,'the sleeve meets the authored lantern wrist throughout item placement');
@@ -77,7 +77,39 @@ for(let phase=0;phase<=24;phase++){
  const now=hands.hands[1].group.quaternion.toArray();if(!orientation)orientation=now;assert.ok(now.every((value,index)=>Math.abs(value-orientation[index])<1e-6),'the grip frame does not force a full wrist roll');
 }
 
+// Stand at the outside edge of the playable crank interaction (1 m from
+// the square). The forearm keeps human dimensions throughout the full orbit;
+// the upper sleeve continues out of view without exposing its closed end.
+base.position.set(0,TOWER.deck+1,.7);base.rotation.y=0;
+camera.position.set(-Math.sin(.45)*1.3,TOWER.deck+1.62,Math.cos(.45)*1.3);camera.lookAt(base.position);camera.updateMatrixWorld(true);
+assert.ok(camera.position.distanceTo(base.position)<1,'review stance is within the normal interaction reach');
+for(let phase=0;phase<=48;phase++){
+ crank.rotation.z=phase/48*Math.PI*2;base.updateMatrixWorld(true);hands.update(1/60);
+ const hand=hands.hands[1];
+ assert.equal(hand.group.visible,true,'a normal standing winding action retains the hand');
+ assert.equal(hand.upperSleeve.visible,true,'winding has a distinct upper arm and elbow');
+ assert.ok(Math.abs(hand.sleeve.scale.y*.28-.32)<1e-6,'the 32 cm forearm never stretches');
+ assert.ok(hand.upperSleeve.scale.y*.28<1.1,'the upper sleeve has a bounded continuation toward the body');
+ hand.sleeve.updateWorldMatrix(true,false);hand.upperSleeve.updateWorldMatrix(true,false);
+ const elbow=hand.sleeve.localToWorld(new Vector3(0,.28,0));
+ assert.ok(elbow.distanceTo(hand.upperSleeve.position)<1e-6,'both sleeves meet at the solved elbow');
+ const cap=hand.upperSleeve.localToWorld(new Vector3(0,.28,0)).applyMatrix4(camera.matrixWorld.clone().invert());
+ assert.ok(cap.z>0,'the upper sleeve continues behind the eye instead of exposing a severed shoulder cap');
+ const wrist=hand.group.localToWorld(new Vector3().fromArray(authored.poses.crankGrip.wrist));
+ assert.ok(wrist.distanceTo(hand.sleeve.position)<1e-6,'the bounded arm retains the authored wrist contact');
+}
+for(const angle of [-.75,-.4,0,.4,.75]){
+ camera.position.set(-Math.sin(angle)*1.3,TOWER.deck+1.62,Math.cos(angle)*1.3);camera.lookAt(base.position);camera.updateMatrixWorld(true);
+ if(camera.position.distanceTo(base.position)>1.1)continue;
+ for(let phase=0;phase<=24;phase++){
+  crank.rotation.z=phase/24*Math.PI*2;base.updateMatrixWorld(true);hands.update(1/60);
+  assert.equal(hands.hands[1].group.visible,true,'approaching a reachable handle from either side keeps the arm visible');
+ }
+}
+camera.position.z=4;camera.lookAt(base.position);camera.updateMatrixWorld(true);hands.update(1/60);
+assert.equal(hands.hands[1].group.visible,false,'unreachable debug targets cannot manufacture a metre-long limb');
+
 for(const block of [{cinematic:true},{ui:{open:true}},{photography:{capturing:true}},{towerTravel:{active:true}}]) {
  app.story={ui:{open:false},...block};hands.update(.1);assert.equal(hands.mode,'hidden');
 }
-console.log('Keeper hand contacts: six finite Blender poses, physical table/lens alignment, shutter/film winding, full crank orbit without wrist roll, carried contacts and cinematic/photo suppression passed.');
+console.log('Keeper hand contacts: six finite Blender poses, physical table/lens alignment, shutter/film winding, full crank orbit without wrist roll, bounded bent winding arm, carried contacts and cinematic/photo suppression passed.');

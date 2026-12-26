@@ -52,7 +52,10 @@ camera.position.set(0,0,2);rower.update(oars,0,camera);assert.equal(rower.far,fa
 
 const app={scene:new Group(),camera:new PerspectiveCamera(),input:{down:()=>false},handLamp:new HandLamp()};
 app.camera.position.set(0,1.7,0);app.handLamp.carried=true;app.handLamp.update(1/60,app.camera);app.scene.add(app.handLamp.group);
-const hands=new KeeperHands(app);hands.update(1/60);assert.equal(hands.mode,'lantern');
+const hands=new KeeperHands(app);hands.update(1/60);
+assert.equal(hands.mode,'hidden','the unlit lantern stays packed without a floating grip');
+app.handLamp.lit=true;app.handLamp.update(1/60,app.camera);
+hands.update(1/60);assert.equal(hands.mode,'lantern');
 for(const hide of [{freeCam:true},{isVRPreview:true},{story:{ui:{open:true}}},{story:{ui:{open:false},photography:{capturing:true}}}]) {
  Object.assign(app,hide);hands.update(1/60);assert.equal(hands.mode,'hidden');app.freeCam=false;app.isVRPreview=false;app.story=null;
 }

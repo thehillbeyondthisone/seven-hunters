@@ -67,6 +67,23 @@ try {
 	haze.render();
 	assert.equal( calls.at( -1 ).history, 0 );
 
+	// Indoors only the room volume draws, and it keeps its own state.
+	const room = { renders: 0, cuts: 0, render() { this.renders ++; }, cut() { this.cuts ++; }, setScale() {}, setQuality() {}, setSize() {} };
+	haze.roomAir = room; haze.ssFade.value = 0;
+	haze.indoorBounds = { min: [ - 5, 0, - 5 ], max: [ 5, 4, 5 ] };
+	const outdoorPasses = calls.length;
+	haze.render(); haze.render();
+	assert.equal( calls.length, outdoorPasses, 'indoors submits no outdoor ray pass' );
+	assert.deepEqual( haze.activePassNames, [] );
+	assert.deepEqual( [ room.renders, room.cuts ], [ 2, 0 ], 'room air still draws once per frame and is never reset' );
+	haze.indoorBounds = null;
+	haze.render();
+	assert.equal( calls.length, outdoorPasses + 2, 'stepping outside restores the rays at once' );
+	assert.equal( calls.at( -1 ).history, 0, 'the first frame outside reads no stale rays' );
+	haze.render();
+	assert.equal( calls.at( -1 ).history, 1 );
+	haze.roomAir = null;
+
 	// Keep the real target sizing code; stub only GPU allocations for this CPU check.
 	for ( const target of [ haze.low, ...haze.hist, ...haze.ssTargets ] ) {
 		for ( const texture of target.textures ) texture.resize = ( w, h ) => { texture.width = w; texture.height = h; };

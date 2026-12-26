@@ -1,9 +1,13 @@
 import { BANK } from './soundBank.js';
+import { StationInterior } from './StationInterior.js';
+import { lullLevel } from '../weather/Gust.js';
 
 // The light station's own sounds, on the SoundScape's audio graph (docs/PLAN.md §7). The island's beds
-// (wind, the sea, gulls, footsteps) are the SoundScape's recordings; the machinery here has no recording
-// in the bank yet and is synthesised from noise and a few partials:
-//   the rotation machine's escapement ticking while the lens turns; its warning bell; the winding ratchet
+// (wind, the sea, gulls, footsteps) are the SoundScape's recordings. Running gears
+// and winding use CC0 mechanical recordings (public/audio/machinery-sources.json).
+// StationInterior adds spatial recordings at the kitchen range and sashes.
+// Fallbacks and mechanical details use filtered noise and struck partials:
+//   the warning bell
 //   the paraffin burner's soft roar while lit
 //   the wind in the lantern's glazing (a whistle that wanders with the gusts), in the lantern and on the walkway
 //   doors and the gate (a creak and a thud), the signal lamp's shutter, the burner catching
@@ -21,13 +25,10 @@ export class StationSound {
 		this.s = scape;
 		this.tower = tower; // TOWER: crank, deck
 		this.ready = false;
-		this._tick = 0;
-		this._tickSide = 0;
 		this._roomTick = 0;
 		this._roomTickSide = 0;
 		this._boomT = 4;
 		this._ratchet = false;
-		this._ratchetT = 0;
 		this._bellT = - 1;
 		this._bells = 0;
 
@@ -56,6 +57,10 @@ export class StationSound {
 		const pan = ( ref = 1.5, roll = 1.2, dest = s.aboveOut ) => s._panner( dest, ref, roll );
 		// the machine, at the pedestal
 		this.machine = pan( 1, 1.15, this.machineBus.input );
+		this.windingPan = pan( .8, 1.3, this.machineBus.input );
+		this.gearGain = c.createGain(); this.gearGain.gain.value = 0; this.gearGain.connect( this.machine );
+		this.windingGain = c.createGain(); this.windingGain.gain.value = 0; this.windingGain.connect( this.windingPan );
+		this.recordedLoops = new Map();
 		this.roomClock = pan( .8, 1.2, this.clockBus.input );
 		// the burner: a looping roar, at the lens
 		this.burnerPan = pan( 1.2, 1.3, this.machineBus.input );
@@ -74,7 +79,9 @@ export class StationSound {
 		this.whistleBP = c.createBiquadFilter();
 		this.whistleBP.type = 'bandpass';
 		this.whistleBP.frequency.value = 900;
-		this.whistleBP.Q.value = 8;
+		// Broad, breathy wind. A Q of 8 made each gust sound like an
+		// unexplained electronic hum instead of air around the glazing.
+		this.whistleBP.Q.value = .85;
 		const wsrc = this._loop( this.whistleBP );
 		this.glazingPan = pan( 2, .8 );
 		this.whistleBP.connect( this.whistleGain ).connect( this.glazingPan );
@@ -83,6 +90,7 @@ export class StationSound {
 		this.rainGain = c.createGain(); this.rainGain.gain.value = 0;
 		const rain = c.createBiquadFilter(); rain.type = 'lowpass'; rain.frequency.value = 3800;
 		this._loop( rain ); rain.connect( this.rainGain ).connect( s.aboveOut );
+		this.interior = new StationInterior( this );
 		this.ready = true;
 
 	}
@@ -175,7 +183,8 @@ export class StationSound {
 		if ( ! this._ok() ) return;
 		const t = this.c.currentTime + 0.02;
 		this._at( this.burnerPan, 0, this.tower.deck + 2.9, 0 );
-		this._burst( this.burnerPan, t, 0.03, 'highpass', 2500, 0.7, 0.25, 0.02 ); // the match
+		if ( ! this.s._shot?.( 'match_strike', 'match', this.burnerPan, -29, .96, t ) )
+			this._burst( this.burnerPan, t, 0.03, 'highpass', 2500, 0.7, 0.25, 0.02 );
 		this._burst( this.burnerPan, t + 0.5, 0.6, 'bandpass', 300, 0.8, 0.5, 0.35 ); // the paraffin taking
 
 	}
@@ -191,12 +200,13 @@ export class StationSound {
 	handLamp( on, at ) {
 
 		if ( ! this._ok() || ! at ) return;
-		const p = this.s._panner( this.s.aboveOut, 0.5, 1.2 );
+		const p = this.s._panner( this.interior.contacts, 0.5, 1.2 );
 		this._at( p, at.x, at.y, at.z );
 		const t = this.c.currentTime + 0.02;
 		if ( on ) {
 
-			this._burst( p, t, 0.025, 'highpass', 2800, 0.7, 0.18, 0.02 ); // the match
+			if ( ! this.s._shot?.( 'match_strike', 'match', p, -33, 1.03, t ) )
+				this._burst( p, t, 0.025, 'highpass', 2800, 0.7, 0.18, 0.02 );
 			this._burst( p, t + 0.35, 0.3, 'bandpass', 420, 0.8, 0.22, 0.2 ); // the wick
 			this._partial( p, t + 0.75, 1650, 0.03, 0.12 ); // the globe set down on its seat
 
@@ -209,6 +219,13 @@ export class StationSound {
 
 	}
 
+	// Completed operations only. A cancelled exposure has no release click.
+	brownie( action ) {
+		if ( ! this._ok() ) return;
+		const wind = action === 'wind';
+		this.s._shot( 'camera_action', 'camera', this.interior.contacts, wind ? -39 : -32, wind ? 1.08 : 1, 0, wind ? 1 : 0 );
+	}
+
 	shutter() {
 
 		if ( ! this._ok() ) return;
@@ -216,7 +233,11 @@ export class StationSound {
 		const T = this.tower.signal;
 		this._at( p, T.x, T.y, T.z );
 		const t = this.c.currentTime + 0.01;
-		for ( let k = 0; k < 6; k ++ ) this._burst( p, t + k * 0.22 + Math.random() * 0.06, 0.012, 'bandpass', 3200, 2, 0.35, 0.01 );
+		for ( let k = 0; k < 6; k ++ ) {
+			const at = t + k * .22 + Math.random() * .06;
+			if ( ! this.s._shot?.( 'bail_click', 'shutter', p, k % 2 ? -36 : -33, k % 2 ? 1.06 : .91, at ) )
+				this._burst( p, at, .012, 'bandpass', 3200, 2, .35, .01 );
+		}
 
 	}
 
@@ -228,6 +249,7 @@ export class StationSound {
 		const T = this.tower.signal;
 		this._at( p, T.x, T.y, T.z );
 		const t = this.c.currentTime + 0.005;
+		if ( this.s._shot?.( 'bail_click', 'shutter', p, open ? -31 : -35, open ? .88 : 1.13, t ) ) return;
 		this._burst( p, t, 0.01, 'bandpass', open ? 2600 : 3400, 2.2, open ? 0.42 : 0.3, 0.012 );
 		this._partial( p, t, open ? 1840 : 2210, open ? 0.05 : 0.035, 0.05 );
 
@@ -237,9 +259,15 @@ export class StationSound {
 	door( name, open, at, hard = false ) {
 
 		if ( ! this._ok() || ! at ) return;
-		const p = this.s._panner( this.s.aboveOut, name === 'gate' ? 4 : 2, name === 'gate' ? 0.8 : 1.2 );
+		const p = this.s._panner( this.interior.contacts, name === 'gate' ? 4 : 2, name === 'gate' ? 0.8 : 1.2 );
 		this._at( p, at.x, at.y, at.z );
 		const c = this.c, t = c.currentTime + 0.02;
+		if ( name !== 'gate' && ! hard ) {
+			this.interior.cloth( -44 );
+			const catchSound = this.s._shot?.( 'door_catch', 'door', p, open ? -29 : -28,
+				( name === 'gallery' ? 1.08 : .94 ) + Math.random() * .04, t + ( open ? 0 : .36 ), open ? 0 : 1 );
+			if ( catchSound ) return;
+		}
 		// the creak: a narrow band sweeping
 		const src = c.createBufferSource();
 		src.buffer = this.noise;
@@ -280,6 +308,20 @@ export class StationSound {
 	}
 
 	// ---- per frame
+	_recordedLoop( name, gain, level, rate = 1 ) {
+		let source = this.recordedLoops.get( name );
+		if ( ! source && level > 0 ) {
+			const buffer = this.s._want?.( name );
+			if ( buffer ) {
+				source = this.c.createBufferSource(); source.buffer = buffer; source.loop = true;
+				source.connect( gain ); source.start( this.c.currentTime + .01 );
+				this.recordedLoops.set( name, source );
+			}
+		}
+		this.s._ramp( gain.gain, level, .12 );
+		if ( source ) this.s._ramp( source.playbackRate, rate, .25 );
+	}
+
 	breathing( effort, struggling = false ) {
 		if ( ! this._ok() ) return;
 		const now = this.c.currentTime;
@@ -289,12 +331,14 @@ export class StationSound {
 		this._burst( this.s.near, now + .4, .45, 'lowpass', 1100, .6, .025 + effort * .05, .2 );
 	}
 	fittingRattle( site, strength ) {
-		if ( strength < .75 || ! this._ok() ) return;
+		if ( strength < .75 || this.s.debugMutedLayers?.has( 'rattles' ) || ! this._ok() ) return;
 		const e=this.s.env,d=Math.hypot(site.x-e.lx,site.z-e.lz,e.ly);
 		if(d>180 || this.c.currentTime<(this._rattleAt||0))return;
 		this._rattleAt=this.c.currentTime+8;
 		const gain=Math.min(.08,strength*3/(20+d))*(.3+.7*(e.indoor||0));
-		this._partial(this.s.aboveOut,this.c.currentTime+.1,310,gain,.3);
+		// Loose fittings chatter briefly; the old sustained 310 Hz sine
+		// sounded like a periodic electrical buzz with no visible source.
+		this._burst(this.s.aboveOut,this.c.currentTime+.1,.055,'bandpass',1050,.8,gain,.035);
 		this._burst(this.s.aboveOut,this.c.currentTime+.14,.15,'bandpass',1700,2,gain,.08);
 	}
 
@@ -306,8 +350,8 @@ export class StationSound {
 		const nearLens = toLens < 5 && above > - 3 && above < 6 ? 1 : 0;
 		const shaft = st.shaft || 0, lantern = st.lantern ?? Number( st.inLantern ), walkway = st.walkway ?? Number( st.onWalkway );
 		const machineAudibility = st.machineAudibility ?? nearLens, clockAudibility = st.clockAudibility ?? Number( st.inRoom );
-		this.s._ramp( this.machineBus.gain.gain, machineAudibility, .22 );
-		this.s._ramp( this.machineBus.filter.frequency, 6000 - 4300 * shaft, .25 );
+		this.s._ramp( this.machineBus.gain.gain, this.s.debugMutedLayers?.has( 'machinery' ) ? 0 : machineAudibility, .22 );
+		this.s._ramp( this.machineBus.filter.frequency, st.machineCutoff ?? 6000 - 4300 * shaft, .25 );
 		this.s._ramp( this.machineBus.echo.gain, .14 * shaft + .035 * lantern, .3 );
 		this.s._ramp( this.clockBus.gain.gain, clockAudibility, .22 );
 		this.s._ramp( this.clockBus.filter.frequency, 5200 - 3700 * shaft, .25 );
@@ -325,34 +369,13 @@ export class StationSound {
 			}
 		} else this._roomTick = 0;
 
-		// the escapement: tick... tock while the lens turns, heard in the lantern and faintly down the hatch
+		// Governed gears whirr continuously; they are not a pendulum's tick-tock.
 		this._at( this.machine, T.crank.x, T.crank.y, T.crank.z );
-		if ( st.lensTurning && machineAudibility > .004 ) {
-
-			this._tick -= dt;
-			if ( this._tick <= 0 ) {
-
-				this._tick += 0.42;
-				this._tickSide ^= 1;
-				this._burst( this.machine, now + 0.01, 0.004, 'bandpass', this._tickSide ? 2600 : 1900, 4, 0.22, 0.012 );
-				this._burst( this.machine, now + 0.012, 0.01, 'lowpass', 300, 1, 0.12, 0.02 );
-
-			}
-
-		}
-
-		// the ratchet while winding: a pawl over the teeth
-		if ( this._ratchet ) {
-
-			this._ratchetT -= dt;
-			if ( this._ratchetT <= 0 ) {
-
-				this._ratchetT += 0.07;
-				this._burst( this.machine, now + 0.005, 0.003, 'bandpass', 3800, 3, 0.3, 0.008 );
-
-			}
-
-		}
+		this._at( this.windingPan, T.crank.x, T.crank.y, T.crank.z );
+		const speed = clamp( st.lensSpeed ?? Number( st.lensTurning ), 0, 1 );
+		const audible = machineAudibility > .004 && ! this.s.debugMutedLayers?.has( 'machinery' );
+		this._recordedLoop( 'machine_gears', this.gearGain, audible ? .55 * Math.sqrt( speed ) : 0, .65 + .35 * speed );
+		this._recordedLoop( 'machine_wind', this.windingGain, audible && this._ratchet ? .9 : 0 );
 
 		// the burner
 		this._at( this.burnerPan, 0, T.deck + 2.9, 0 );
@@ -360,10 +383,10 @@ export class StationSound {
 
 		// the wind in the glazing (the lantern and the walkway), with the gusts
 		const g = clamp( st.windGust ?? 0.5, 0, 1 );
-		this.s._ramp( this.rainGain.gain, ( st.rain || 0 ) * ( .1 - .065 * ( st.shelter ?? st.indoor ?? 0 ) ), .4 );
+		this.interior.update( dt, st );
 		this._at( this.glazingPan, Math.cos( T.galleryDoor ) * 2.2, T.deck + 2.2, Math.sin( T.galleryDoor ) * 2.2 );
 		const exposed = .48 * lantern + walkway + .035 * shaft;
-		this.s._ramp( this.whistleGain.gain, 0.05 * exposed * ( 0.2 + g ) * clamp( ( st.wind ?? 9 ) / 9, 0.3, 2 ), 0.6 );
+		this.s._ramp( this.whistleGain.gain, this.s.debugMutedLayers?.has( 'glazing' ) ? 0 : 0.05 * exposed * ( 0.2 + lullLevel( g, st.wind ?? 9 ) ) * clamp( ( st.wind ?? 9 ) / 9, 0.3, 2 ) * ( st.signalling ? .68 : 1 ), 0.6 );
 		this.s._ramp( this.whistleBP.frequency, 700 + 500 * g + 120 * Math.sin( now * 0.7 ), 0.8 );
 
 		// the sea booming in the geos below the cliffs: slowed, dulled surf crashes, out toward the coast

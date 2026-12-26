@@ -1,15 +1,12 @@
 import { TOWER, ROOM } from '../../src/world/flannan/Station.js';
+import { walkingArc } from './lantern-route.mjs';
 const assert = { ok( value, message ) { if ( ! value ) throw new Error( message || 'Morning route check failed' ); }, equal( value, expected, message ) { this.ok( value === expected, message ); } };
 export async function walkMorningRoutine( f ) {
 
 
 const { s, m, player, keys, step, face } = f;
 const at = ( r, a ) => [ Math.cos( a ) * r, Math.sin( a ) * r ];
-const arc = ( r, from, to ) => {
-	const delta = Math.atan2( Math.sin( to - from ), Math.cos( to - from ) );
-	const n = Math.max( 1, Math.ceil( Math.abs( delta ) / .22 ) );
-	return Array.from( { length: n }, ( _, i ) => at( r, from + delta * ( i + 1 ) / n ) );
-};
+const arc = ( r, from, to ) => walkingArc( TOWER, r, from, to, .22 );
 const angle = () => Math.atan2( player.position.z, player.position.x );
 function walk( points, label, reach = .22 ) {
 	keys.add( 'KeyW' );
@@ -62,7 +59,7 @@ walk( [ [ 8.1, -2.35 ] ], 'kit bench' ); await use( 'morningKit' );
 walk( [ [ 9.5, -2.35 ] ], 'oil can bench' ); await use( 'morningCan' );
 walk( [ [ 10.4, -2.35 ] ], 'filling surface' ); work( 'morningFill', 3.2 ); await use( 'morningCap' );
 fromStore(); await up();
-walk( arc( 1.9, angle(), m.layout.angle + .55, -1 ), 'service shelf' ); await use( 'morningShelf' );
+walk( arc( 1.9, angle(), m.layout.side, -1 ), 'service shelf' ); await use( 'morningShelf' );
 // Faster tower travel can get back before the stopped optic finishes coasting.
 for ( let i = 0; i < 90 && ! m.safe; i ++ ) step( 1 );
 assert.ok( m.safe, 'wait for the real optic to stop before opening the apparatus' );
@@ -73,11 +70,12 @@ else {
 walk( arc( 1.9, angle(), opening - .4, -1 ), 'glass surface' ); work( 'morningGlass', 3.2 );
 walk( arc( 1.9, angle(), opening, 1 ), 'open apparatus access' ); work( 'morningHousing', 3.2 ); work( 'morningWick', 3.2 );
 }
-walk( arc( 1.9, angle(), m.layout.angle + .55, -1 ), 'oil fountain' ); await use( 'morningFountain' ); work( 'morningPour', 3.2 ); await use( 'morningSeal' );
+walk( arc( 1.9, angle(), m.layout.side, -1 ), 'oil fountain' ); await use( 'morningFountain' ); work( 'morningPour', 3.2 ); await use( 'morningSeal' );
 walk( arc( 1.9, angle(), opening, 1 ), 'close service section' ); await use( 'morningPanel' );
-walk( arc( 1.9, angle(), TOWER.crankAngle, -1 ), 'winding square' ); work( 'crank', 7 );
+walk( arc( 1.9, angle(), TOWER.crankAngle+.45, -1 ), 'winding square' );
+walk( [ at( 1.3, TOWER.crankAngle+.45 ) ], 'step up beside the winding handle', .02 ); work( 'crank', 7 );
 walk( arc( 1.9, angle(), opening, 1 ), 'prepared apparatus inspection' ); await use( 'morningCheck' );
-walk( arc( 1.9, angle(), m.layout.angle + .55, -1 ), 'collect service kit' ); await use( 'morningShelf' );
+walk( arc( 1.9, angle(), m.layout.side, -1 ), 'collect service kit' ); await use( 'morningShelf' );
 await down();
 // Approach the still-open store without toggling its door closed.
 walk( [ [ 3, 4.6 ], [ 5, 4.6 ], [ 9.3, 2.2 ], [ 9.3, -1.3 ], [ 8.4, -1.8 ] ], 'return supplies to oil store' );

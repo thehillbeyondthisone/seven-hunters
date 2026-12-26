@@ -46,6 +46,9 @@ export class MeshRenderer {
 		this.drawCount = 0;
 		this.frame = - 1;
 		this.stats = { draws: 0, triangles: 0, pipelines: 0 };
+		// Monotonic so cached passes can detect an incomplete draw even when
+		// this frame's statistics reset on their first submitted face.
+		this.pipelineSkips = 0;
 		this.drawLayout = null;
 		this.drawBindGroup = null;
 		// true: a draw compiles its pipeline on the spot (one-off bakes, portraits, tests); the engine's
@@ -578,7 +581,7 @@ export class MeshRenderer {
 			vl = this._cachedLayout( o, geo, material );
 			p = this._pipeline( material, vl, pass );
 			const pipeline = p.handle.pipeline || ( this.syncPipelines ? GPU.ready( p.handle ) : null );
-			if ( ! pipeline ) continue; // still compiling
+			if ( ! pipeline ) { this.pipelineSkips ++; continue; } // still compiling
 			if ( p !== lastPipeline ) {
 
 				rp.setPipeline( pipeline );

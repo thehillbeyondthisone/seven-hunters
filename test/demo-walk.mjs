@@ -182,7 +182,7 @@ ok( Math.hypot( player.position.x, player.position.z ) < 3.7, `the railing holds
 for ( const d of st.parts.doors ) d.block.solid = true;
 player.position.set( ...[ at( 1.4, ga )[ 0 ], TOWER.deck, at( 1.4, ga )[ 1 ] ] );
 walk( [ at( 3.0, ga ) ], 'the shut door', { expectStuck: true } );
-ok( Math.hypot( player.position.x, player.position.z ) < 2.2, `the shut lantern door holds you in: r ${ Math.hypot( player.position.x, player.position.z ).toFixed( 2 ) }` );
+ok( Math.hypot( player.position.x, player.position.z ) < 2.4, `the shut lantern door holds you in: r ${ Math.hypot( player.position.x, player.position.z ).toFixed( 2 ) }` );
 
 // Both landing flights changed visually. Exercise the west flight too, including
 // passage past the separate crane platform, rather than relying on the east route.

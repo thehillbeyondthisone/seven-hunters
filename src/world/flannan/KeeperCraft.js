@@ -90,10 +90,15 @@ export function handMesh(pose='grip',lod='near',left=false) {
   const B=new Builder(),options={batch:'craft',lod};
   const authored=KEEPER_HAND_POSES.poses[pose] || STORM_WORK_MODEL.poses?.[pose] || DOMESTIC_CRAFT_MODEL.handPoses?.[pose];
   if(authored) {
+   // Camera and lantern poses have authored handedness. Only the free
+   // cylindrical grip is symmetric, so mirror that one for the free hand.
+   const mirror = pose === 'crankGrip' && left;
+   if ( mirror ) B.push( new Matrix4().makeScale( -1, 1, 1 ) );
    for(const [finish,g] of Object.entries(authored.finishes)) {
     const [,color,data]=finishes[finish];
     B.part('craft',new Part(g.p,g.n,g.uv,g.idx),0,0,0,{tint:lin(color),data});
    }
+   if ( mirror ) B.pop();
    handGeometry.set(key,B.batches.craft.build());
   } else {
   if(left)B.push(new Matrix4().makeScale(-1,1,1));

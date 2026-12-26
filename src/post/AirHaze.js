@@ -4,7 +4,7 @@ import { FullscreenPass } from '../engine/render/FullscreenPass.js';
 import { G } from '../engine/render/Frame.js';
 import { shadowModule } from '../engine/render/wgsl/lighting.js';
 import { commonModule } from '../engine/render/wgsl/common.js';
-import { MathUtils, Vector2 } from '../engine/math/index.js';
+import { MathUtils, Vector2, Vector4 } from '../engine/math/index.js';
 import { CoastalMist } from './CoastalMist.js';
 
 // full-screen passes overwrite every pixel: clear instead of load (no tile load of the old contents on
@@ -110,6 +110,8 @@ export class AirHaze {
 			frame: [ 'f32', 0 ],
 			sunUV: [ 'vec2f', new Vector2( 0.5, 0.5 ) ],
 			ssFade: [ 'f32', 0 ], // light in view, low in the sky, camera in air
+			roomMin: [ 'vec4f', new Vector4( 0, 0, 0, 0 ) ],
+			roomMax: [ 'vec4f', new Vector4( 0, 0, 0, 0 ) ],
 			hasMedium: [ 'f32', 0 ],
 			histValid: [ 'f32', 0 ], // the shaft history holds a previous frame
 		}, { label: 'haze' } );
@@ -214,6 +216,12 @@ export class AirHaze {
 		}
 
 		if ( G.cameraUnderwater.value > 0.5 || this.enabled.value < 0.5 || this.shafts.value <= 0 || ! this.godRays ) fade = 0;
+		const { roomMin, roomMax } = this.uniforms.fields;
+		if ( this.indoorBounds ) {
+			roomMin.value.set( ...this.indoorBounds.min, 1 );
+			roomMax.value.set( ...this.indoorBounds.max, 0 );
+			fade = 0;
+		} else roomMin.value.w = 0;
 		this.ssFade.value = fade;
 		this.uniforms.fields.hasMedium.value = this.mediumTexture ? 1 : 0;
 
@@ -234,6 +242,17 @@ export class AirHaze {
 		}
 		// Room light remains independent of the outdoor sun-ray strength.
 		this.roomAir?.render();
+		// Indoors the composite uses the room volume and never reads the outdoor
+		// rays, so do not march them. Only their own history restarts: cut() would
+		// also reset the room air on every frame spent inside.
+		if ( this.indoorBounds ) {
+
+			this.activePassNames = NO_PASSES;
+			this._histValid = false;
+			this.uniforms.fields.histValid.value = 0;
+			return;
+
+		}
 		if ( ! this._passes ) this._build();
 		const p = this._passes;
 		this.activePassNames = this.ssFade.value > 0.001 ? GOD_RAY_PASSES : SHAFT_PASSES;
@@ -471,7 +490,14 @@ fn hazeApply( uv: vec2f, c: vec4f ) -> vec4f {
 			// ---- aerial perspective / marine haze on geometry (the water surface included)
 			if ( ! sky ) {
 				let vy = hazeVy( dir, dist );
-				let tau = hazeOpticalDepth( camH, vy, dist );
+				// Outdoor fog begins at the room exit. RoomAir handles the interior.
+				var airDist = dist;
+				if ( hazeParams.roomMin.w > .5 ) {
+					let edge = select( hazeParams.roomMin.xyz, hazeParams.roomMax.xyz, dir > vec3f( 0.0 ) );
+					let t = abs( edge - underwaterParams.camPos ) / max( abs( dir ), vec3f( 1e-6 ) );
+					airDist = max( 0.0, dist - min( t.x, min( t.y, t.z ) ) );
+				}
+				let tau = hazeOpticalDepth( camH, vy, airDist );
 				let T = exp( - tau );
 				out = out * T + fog * ( 1.0 - T ) * ( 1.0 - fSun * ( 1.0 - h ) );
 				// Style Lab: the ramp fog in place of the aerial perspective
@@ -493,7 +519,7 @@ fn hazeApply( uv: vec2f, c: vec4f ) -> vec4f {
 			// DENSE_SKY_END
 
 			// ---- sun shafts: depth-aware upsample of the half resolution march
-			if ( hazeParams.shafts > 0.0 ) {
+			if ( hazeParams.shafts > 0.0 && hazeParams.roomMin.w < .5 ) {
 				let ls = vec2i( textureDimensions( hazeLow ) );
 				let pa = uv * vec2f( ls ) - 0.5;
 				let i0 = floor( pa );

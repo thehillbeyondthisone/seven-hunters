@@ -28,6 +28,9 @@ const T_W = 256, T_H = 64;
 const MS_RES = 32;
 const SV_W = 192, SV_H = 108;
 const LOG_STEP = Math.log( 1.02 );
+// Shares of the sun's and the sky's light that get through a full cloud deck. The sky's is the
+// larger so that a storm at sunset, when there is no other light, can still be read.
+const OVERCAST_SUN = 0.14, OVERCAST_SKY = 0.4;
 
 const f = ( x ) => {
 
@@ -115,11 +118,13 @@ export class Atmosphere {
 			groundAlbedo: [ 'vec3f', new Color( 0.06, 0.08, 0.1 ) ],
 			viewHeight: [ 'f32', RG + 0.002 ], // km
 			sunIlluminance: [ 'vec3f', new Color( SUN_ILLUMINANCE, SUN_ILLUMINANCE, SUN_ILLUMINANCE ) ],
-			pad0: [ 'f32', 0 ],
+			// 0 clear .. 1 a full grey deck. One value for sky, fog, reflections, clouds and light
+			overcast: [ 'f32', 0 ],
 			// the real sun (may be below the horizon: twilight, night). G.sunDir is the key light, which
 			// becomes the moon at night; the sky itself is always scattered sunlight.
 			sunDir: [ 'vec3f', new Vector3( 0.3, 0.6, - 0.7 ).normalize() ],
-			pad1: [ 'f32', 0 ],
+			// light let through that deck: 1 as measured, more for a scene set late in the day
+			overcastLight: [ 'f32', 1 ],
 		}, { label: 'atmosphere' } );
 		const U = this.params.fields;
 		// three-style { value } handles (same names as the TSL version)
@@ -131,6 +136,9 @@ export class Atmosphere {
 		this.viewHeight = U.viewHeight;
 		this.sunIlluminance = U.sunIlluminance;
 		this.sunDir = U.sunDir;
+		this.overcast = U.overcast;
+		this.overcastLight = U.overcastLight;
+		this._irrOvercast = 0;
 
 		// small buffer for sky irradiance readback
 		this.irrBuffer = new StorageBuffer( { label: 'atmoIrr', count: 4, type: 'vec4f' } );
@@ -423,7 +431,35 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		throughput *= Tstep;
 	}
 
-	textureStore( outLUT, px, vec4f( L * atmosphereParams.sunIlluminance, 1.0 ) );
+	var sky = L * atmosphereParams.sunIlluminance;
+	// A cloud deck hides the clear sky and spreads the light that reaches it evenly: grey,
+	// a little brighter overhead, with no warm side. It is taken from the sunlight on the
+	// deck and the clear sky above it, so it follows the hour and lasts a little past sunset.
+	if ( atmosphereParams.overcast > 0.0 ) {
+		let deck = ATMO_RG + 2.0;
+		let direct = atmosphereSampleTransmittance( deck, max( sunCosZ, 0.0 ) ) * max( sunCosZ, 0.0 ) / PI;
+		// the clear sky half way up, square to the sun: no glare, about its hemisphere's average
+		let up = vec3f( 0.0, 0.5, 0.8660254 );
+		var above = vec3f( 0.0 ); var through = vec3f( 1.0 );
+		for ( var i = 0; i < 12; i++ ) {
+			let a = f32( i ) / 12.0; let b = ( f32( i ) + 1.0 ) / 12.0;
+			let dt = ( b * b - a * a ) * 200.0;
+			let p = vec3f( 0.0, deck, 0.0 ) + up * ( a * a * 200.0 + dt * 0.4 );
+			let pr = length( p ); let m = atmosphereMedium( pr - ATMO_RG );
+			let mu = dot( p, sunDir ) / pr;
+			let lit = select( 1.0, 0.0, atmosphereRaySphereNearest( p, sunDir, ATMO_RG ) > 0.0 );
+			let Tstep = exp( - m.extinction * dt );
+			let S = m.scattering * ( atmosphereSampleTransmittance( pr, mu ) * lit / ( 4.0 * PI ) + atmosphereSampleMultiScat( pr, mu ) );
+			above += through * S * ( 1.0 - Tstep ) / max( m.extinction, vec3f( 1e-6 ) );
+			through *= Tstep;
+		}
+		let light = luminance( ( direct * ${ f( OVERCAST_SUN ) } + above * ${ f( OVERCAST_SKY ) } ) * atmosphereParams.sunIlluminance );
+		let grey = vec3f( 0.92, 1.0, 1.1 ) * light * atmosphereParams.overcastLight * ( 1.0 + 0.5 * max( rd.y, 0.0 ) );
+		// below the horizon lies dark sea and turf, which must not light things from underneath
+		let ground = mix( 0.1, 1.0, smoothstep( -0.06, 0.0, rd.y ) );
+		sky = mix( sky, grey * ground, min( atmosphereParams.overcast, 1.0 ) );
+	}
+	textureStore( outLUT, px, vec4f( sky, 1.0 ) );
 }
 `,
 		} );
@@ -468,6 +504,9 @@ fn main() {
 
 	// ---------------------------------------------------------------- update
 
+	// What the light readback and the reflection cube watch to follow a change of weather.
+	get greyness() { return this.overcast.value * this.overcastLight.value; }
+
 	update( dt, cameraY ) {
 
 		// camera height quantized (2 m near the sea, 2 % higher up): the sky view LUT is rebuilt only
@@ -501,6 +540,7 @@ fn main() {
 
 		// periodically integrate irradiance and read it back for CPU-side uniforms/lights
 		this._irrTimer -= dt;
+		if ( this.greyness !== this._irrOvercast ) { this._irrOvercast = this.greyness; this._irrTimer = 0; } // keep the ambient in step
 		if ( this._irrTimer <= 0 && ! this._irrPending ) {
 
 			this._irrTimer = 0.25;

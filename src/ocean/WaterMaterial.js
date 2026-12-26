@@ -2,6 +2,7 @@ import { Material, ShaderModule, G } from '../engine/webgpu.js';
 import { commonModule } from '../engine/render/wgsl/common.js';
 import { whaleWaterModule } from './WhaleWater.js';
 import { REFRACTION_GUARD } from './RefractionPass.js';
+import { beamReceiverModule } from '../station/Beams.js';
 
 const IOR = 1.333;
 
@@ -163,6 +164,8 @@ export class WaterMaterial extends Material {
 
 		this.modules = [ commonModule, waterFresnelModule, ! this.xrPreview && waterHelpersModule, ! this.xrPreview && whaleWaterModule, S.module, sky && sky.module, CL && this.clouds.module,
 			SIM && S.shoreSim.module, REFL && this.reflection.module, this.cameraWaterHeightNode && this.cameraWaterHeightNode.module ].filter( Boolean );
+		if ( this.beacon && ! this.xrPreview ) this.modules.push( beamReceiverModule );
+		this.setDefine( 'WATER_BEACON', this.beacon && ! this.xrPreview ? 1 : 0 );
 		if ( ! this.xrPreview ) {
 			this.bindings.waterSceneColor = { texture: this.sceneColorTexture };
 			this.bindings.waterSceneDepth = { texture: this.sceneDepthTexture, sampleType: 'unfilterable-float' };
@@ -556,7 +559,9 @@ ${ hasMedium ? `		// surf zone: sand and bubbles stirred up by the breakers (see
 		// multiple-scattering boosted backscatter (Gordon R = 0.33 bb/(a+bb))
 		let albedoMS = bb * ( 0.33 * 4.0 ) / ( sigA + bb );
 		let inSun = sunIn * ( sigS * phase + albedoMS * sigT * INV_PI ) * ( 1.0 - exp( - kSun * pathLen ) ) / kSun;
-		let inAmb = frame.skyIrradiance * ( sigS * 0.25 + albedoMS * sigT ) * ( 1.0 - exp( - kAmb * pathLen ) ) / kAmb;
+		var inAmb = frame.skyIrradiance * ( sigS * 0.25 + albedoMS * sigT ) * ( 1.0 - exp( - kAmb * pathLen ) ) / kAmb;
+		// Under a cloud deck the sea is slate, not blue: the churned water gives back little colour.
+${ this.sky && this.sky.atmosphere ? '\t\tinAmb = mix( inAmb, luminance( inAmb ) * vec3f( 0.62, 0.8, 0.86 ), 0.8 * min( atmosphereParams.overcast, 1.0 ) );' : '' }
 
 		// crest translucency (sun shining through thin wave tips)
 		let vH = normalize( vec2f( V.x, V.z ) );
@@ -579,7 +584,16 @@ ${ SF ? '		let foamLit = surfFoamLight( surf.foamInfo, N, L, V, sunLight, pos );
 		// a thin bright rim just behind the edge: the rounded bead catches the sky
 		let rim = smoothstep( 0.0, 0.025, frontD ) * smoothstep( 0.1, 0.035, frontD ) * uprush;
 		let water = mix( transmitted, reflCol, F ) + sunSpec + skyRefl * ( 0.22 * rim );
-		let shaded = mix( water, foamCol + sunSpec * 0.05, sat( foam ) );
+		var shaded = mix( water, foamCol + sunSpec * 0.05, sat( foam ) );
+#if WATER_BEACON
+		let beacon = beaconIrradiance( in.P );
+		if ( any( beacon > vec3f( 1e-8 ) ) ) {
+			let lampDir = normalize( beamParams.origin - in.P );
+			let halfway = normalize( V + lampDir + vec3f( 0.0, 1e-5, 0.0 ) );
+			let sheen = _waterDGGX( sat( dot( N, halfway ) ), .0144 );
+			shaded += beacon * sat( dot( N, lampDir ) ) * mix( .08 + F * sheen, .56, sat( foam ) );
+		}
+#endif
 		// fade into the sand right at the leading edge (anti-aliased by the film thickness)
 		let edgeAA = smoothstep( 0.0, max( fwidth( thickness ) * 1.5, 0.004 ), thickness );
 		// contact shadow: the sand just ahead of the advancing edge is darkened (the bead's

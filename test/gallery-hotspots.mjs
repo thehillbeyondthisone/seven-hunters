@@ -41,7 +41,7 @@ assert.equal( sea.when(), true, 'a cliff in one sample patch selects another ope
 assert( Math.hypot( w.seaTarget.x - patchX, w.seaTarget.z - patchZ ) > 1, 'the replacement patch clears the cliff' );
 app.terrainData.heightAt = () => -60;
 due = 0; assert.equal( sea.when(), false, 'no sea prompt outside an observation round' );
-assert.equal( rail.when(), true, 'an idle lookout is available without permission to skip to the next duty' );
+assert.equal( rail.when(), false, 'no idle rail prompt' );
 pose( east, w.bayTarget() );
 keys.add( 'KeyE' );
 for ( let i = 0; i < 100; i ++ ) s.interact.update( .1 );
@@ -51,7 +51,7 @@ assert.equal( s.h, 16.85, 'the rail interaction leaves the watch clock alone' );
 assert.equal( player.prompt.hideProgress, true, 'a continuous lookout has no completion bar' );
 assert.equal( player.prompt.eta, null, 'a continuous lookout has no time-until-completion label' );
 keys.clear(); s.interact.update( .1 );
-assert.equal( player.prompt.active, false, 'releasing the rail ends the hold immediately' );
+assert.equal( s.interact.current, null, 'releasing the rail removes the prompt immediately' );
 s.keeper = { goal: () => 'Examine the apparatus' }; assert.equal( rail.when(), false, 'apparatus duties take priority over the idle lookout' );
 s.keeper = null; due = 18; pose( east, ocean );
 s.flags.weatherObservations = { 18: { readings: { sea: { label: 'Moderate' } }, landmarks: {} } };
@@ -88,8 +88,10 @@ assert.equal( w.labels.far.hidden, true, 'fog hides a remembered name instead of
 delete s.app.haze;
 due = 33; s.flags.weatherObservations = { 33: { readings: { sea: { label: 'Moderate' } }, landmarks: {} } };
 s.app.haze = { density: { value: 10 } }; pose( east, s.her );
-assert.equal( w.landmark( 'far' ), false, 'the daylight lesson cannot identify a landmark hidden in fog' );
-assert.equal( w.draft.landmarks.far, undefined ); delete s.app.haze;
+const previousIdentification = s.flags.identifiedLandmarks?.far;
+assert.equal( w.landmark( 'far' ), true, 'the checked bearing records fog' );
+assert.equal( s.flags.identifiedLandmarks?.far, previousIdentification, 'fog cannot earn a new identification' );
+assert.equal( w.draft.landmarks.far.status, 'fog' ); delete s.app.haze;
 // Both authored bays must actually see water past the real station triangles.
 const { fixture, mobileAction } = await import( './helpers/morning-fixture.mjs' );
 const f = await fixture( false, { search: 'keeperPreview', morningStudy: false } );
@@ -110,7 +112,7 @@ for ( const bay of GALLERY_WATCH_BAYS ) {
 }
 f.s.h = 18.65; f.s.obs[ 18 ] = { sea: 'fixture', wind: 'fixture', visibility: 'fixture' };
 f.s.flags.unpacking = { stage: 4, examined: true };
-assert.equal( f.s.interact.get( 'galleryRail' ).when(), true, 'the real story offers an idle lookout after its duties and observation round are complete' );
+assert.equal( f.s.interact.get( 'galleryRail' ).when(), false, 'no idle prompt after duties' );
 const beforeRail = JSON.stringify( { h: f.s.h, beat: f.s.beat, flags: f.s.flags, rows: f.s.rows, wind: f.s.lamp.wind } );
 f.face( f.s.weatherObservations.bayTarget() );
 f.keys.add( 'KeyE' );

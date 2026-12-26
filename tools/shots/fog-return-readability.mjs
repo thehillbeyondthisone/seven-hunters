@@ -58,7 +58,7 @@ export async function captureFog( { app, s, GPU, output, directory = 'artifacts/
   // sleepers: verify the tower no longer supplies a distant silhouette cue.
   view(-120,29,new Vector3(0,s.station.focal,0));
   const returnBefore=await shot('e-legacy-return-bearing',true),returnAfter=await shot('f-fixed-return-bearing',false);
-  s.next.state.fogReturned=true;
+  s.next.state.fogReturned=true;s.next.settleAir();
   view(-155,44,new Vector3(0,s.station.focal,0));
   const clearBefore=await shot('g-legacy-clear-control',true),clearAfter=await shot('h-fixed-clear-control',false);
   let clearDifference=0;for(let i=0;i<clearBefore.image.rgba.length;i+=4)for(let c=0;c<3;c++)clearDifference+=Math.abs(clearBefore.image.rgba[i+c]-clearAfter.image.rgba[i+c]);clearDifference/=width*height*3*255;

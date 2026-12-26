@@ -65,6 +65,8 @@ export class HandLamp {
 		this._swingV = new Vector2();
 		this._yaw = 0;
 		this._t = Math.random() * 10;
+		this._pickup = null;
+		this._wickTime = this.wickLift = 0;
 
 	}
 
@@ -78,6 +80,22 @@ export class HandLamp {
 		this._lastHand = null;
 		this._handVel.set( 0, 0, 0 );
 		this._swing.set( 0, 0 ); this._swingV.set( 0, 0 );
+		this._pickup = null;
+		this._wickTime = this.wickLift = 0;
+	}
+
+	// Only an actual pickup starts this movement. Loads, chapter changes and
+	// the first frame of a review can restore a carried lantern instantly.
+	liftFromTable( eye ) {
+		this.resetMotion();
+		if ( ! this.rest || ! eye ) return;
+		const bail = this.rest.position.clone();
+		bail.y += HEIGHT;
+		if ( bail.distanceTo( eye ) <= 1.35 ) this._pickup = { bail, t: 0 };
+	}
+
+	adjustWick() {
+		this._wickTime = this.lit ? .95 : .72;
 	}
 
 	// show: carried and in view (not in the free camera, not at the signal lamp)
@@ -98,6 +116,10 @@ export class HandLamp {
 		for ( const m of this._metals ) m.uniforms.flameLit.value = k;
 
 		const g = this.group;
+		if ( ! show || ! this.carried || motion < .5 ) {
+			this._pickup = null;
+			this._wickTime = this.wickLift = 0;
+		}
 		if ( ! this.carried ) {
 
 			g.visible = !! this.rest;
@@ -125,6 +147,19 @@ export class HandLamp {
 		_r.set( Math.cos( this._yaw ), 0, - Math.sin( this._yaw ) );
 		const hand = this._hand.setFromMatrixPosition( camera.matrixWorld ).addScaledVector( _r, HAND.right ).addScaledVector( _f, HAND.forward );
 		hand.y -= HAND.down;
+		if ( this._pickup ) {
+			const p = this._pickup;
+			p.t = Math.min( 1, p.t + dt / .48 );
+			const k = MathUtils.smoothstep( p.t, 0, 1 );
+			hand.lerp( p.bail, 1 - k );
+			hand.y += .16 * Math.sin( Math.PI * k );
+			if ( p.t >= 1 ) this._pickup = null;
+		}
+		this._wickTime = Math.max( 0, this._wickTime - dt );
+		const elapsed = ( this.lit ? .95 : .72 ) - this._wickTime;
+		this.wickLift = MathUtils.smoothstep( elapsed, 0, .28 ) * MathUtils.smoothstep( this._wickTime, 0, .33 );
+		hand.addScaledVector( _r, -.17 * this.wickLift ).addScaledVector( _f, .15 * this.wickLift );
+		hand.y += .46 * this.wickLift;
 
 		// the swing: a pendulum from the hand, pushed by the hand's acceleration
 		if ( this._lastHand && dt > 0 ) {
@@ -149,7 +184,7 @@ export class HandLamp {
 		// leans the other way (yaw, then a lean about the body's right and forward axes)
 		const sx = this._swing.x * motion, sf = this._swing.y * motion;
 		const down = _v.set( 0, - 1, 0 ).addScaledVector( _r, Math.sin( sx ) ).addScaledVector( _f, Math.sin( sf ) ).normalize();
-		g.visible = show;
+		g.visible = show && ( this.lit || this.glow > .001 );
 		g.position.copy( hand ).addScaledVector( down, HEIGHT );
 		g.rotation.set( sf, this._yaw, sx, 'YXZ' );
 		this.lightPosition.copy( hand ).addScaledVector( down, HEIGHT - FLAME );
@@ -182,6 +217,7 @@ export class HandLamp {
 	load( s ) {
 
 		if ( ! s ) return;
+		this.resetMotion();
 		this.carried = !! s.carried;
 		this.lit = !! s.lit;
 		this.glow = this.lit ? 1 : 0;

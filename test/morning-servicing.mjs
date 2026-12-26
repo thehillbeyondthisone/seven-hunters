@@ -44,7 +44,7 @@ for ( const familiar of [ false, true ] ) {
 	assert.equal( m.state.oil.can, .65 ); await use( 'morningCap' );
 	assert.ok( m.state.canCapped );
 	const stand = ( a, r = 1.9 ) => place( Math.cos( a ) * r, TOWER.deck, Math.sin( a ) * r );
-	stand( m.layout.angle + .55 ); await use( 'morningShelf' );
+	stand( m.layout.side ); await use( 'morningShelf' );
 	const openAngle = m.layout.angle + s.lamp.angle;
 	stand( openAngle ); await use( 'morningPanel' );
 	assert.ok( m.state.panelOpen );
@@ -59,17 +59,18 @@ for ( const familiar of [ false, true ] ) {
 	}
 	assert.equal( m.state.glass + m.state.housing + m.state.wick, 0 );
 	const rowsAfterCleaning = s.rows.length; m.work( 'glass', .1 ); assert.equal( s.rows.length, rowsAfterCleaning, 'clean surfaces require no repeat work' );
-	stand( m.layout.angle + .55 ); await use( 'morningFountain' ); work( 'morningPour', 1 );
+	stand( m.layout.side ); await use( 'morningFountain' ); work( 'morningPour', 1 );
 	const oilMidPour = structuredClone( m.state.oil ); s.save(); s._restore( s.loadSave() ); assert.deepEqual( m.state.oil, oilMidPour );
 	work( 'morningPour', 3 ); await use( 'morningSeal' );
 	assert.ok( Math.abs( total() - initialOil ) < 1e-8 ); assert.equal( m.state.oil.fountain, 1 );
 	stand( openAngle ); await use( 'morningPanel' ); assert.equal( m.state.panelOpen, false );
-	// Work from the supported stair-arrival side of the hatch guard. The radial
-	// crank angle itself lies over the stair opening and cannot support a keeper.
-	place( ...s.towerTravel.top.toArray() ); work( 'crank', 7 );
+	// Work on the open deck beside the cabinet, within arm's reach.
+	stand( TOWER.crankAngle+.45, 1.3 );
+	assert( Math.hypot( m.layout.targets.fountain.x - Math.cos( TOWER.crankAngle+.45 ) * 1.3, m.layout.targets.fountain.z - Math.sin( TOWER.crankAngle+.45 ) * 1.3 ) > .45, 'the oil fountain stands clear of the winding stance' );
+	work( 'crank', 7 );
 	assert.ok( s.lamp.wind >= .999 ); assert.equal( s.lamp.running, false );
 	stand( openAngle ); await use( 'morningCheck' ); assert.ok( m.state.checked );
-	stand( m.layout.angle + .55 ); await use( 'morningShelf' );
+	stand( m.layout.side ); await use( 'morningShelf' );
 	place( 8.2, m.layout.floor, -1.8 ); await use( 'morningCloths' );
 	place( 8.1, m.layout.floor, -2.4 ); await use( 'morningKit' );
 	place( 9.55, m.layout.floor, -2.4 ); await use( 'morningCan' );

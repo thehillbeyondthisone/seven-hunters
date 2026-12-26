@@ -3,11 +3,10 @@ import { Vector3, MathUtils } from '../engine/math/index.js';
 import { Interact } from './Interact.js';
 import { StoryUI } from './StoryUI.js';
 import { ArrivalConversation } from './ArrivalConversation.js';
-import { GuidedSignal } from './GuidedSignal.js';
 import { FirstWatchRevision } from './FirstWatchRevision.js';
 import { upkeepHours } from './WatchPacing.js';
 import { StoryAudioCues } from './StoryAudioCues.js';
-import { installArchiveDocuments } from './ArchiveDocuments.js';
+import { installArchiveDocuments, ARCHIVE_DOCUMENTS } from './ArchiveDocuments.js';
 import { BoatArrival, CROSSING_SECONDS, DEPARTURE_VISIBLE_SECONDS } from './BoatArrival.js';
 import { IslandReveal } from './IslandReveal.js';
 import { IntroLessons, INTRO_PAPERS } from './IntroLessons.js';
@@ -25,7 +24,7 @@ import { StormReview } from './StormReview.js';
 import { LaterWatch } from './LaterWatch.js';
 import { Photography } from './Photography.js';
 import { CutsceneReview } from './CutsceneReview.js';
-import { storyGuidance, lanternPickupGuidance } from './Guidance.js';
+import { storyGuidance } from './Guidance.js';
 import { Watcher } from './Watcher.js';
 import * as S from './Script.js';
 import { WARN } from '../station/Lamp.js';
@@ -178,7 +177,6 @@ export class Story {
 		this.later = new LaterWatch( this ); this.later.install();
 		this.cutsceneReview = new CutsceneReview( this );
 		this.arrivalConversation = new ArrivalConversation( this );
-		this.guidedSignal = new GuidedSignal( this );
 		this.firstWatch = new FirstWatchRevision( this ); this.firstWatch.install();
 		this.gateWork = new GateWorkProps( this );
 		this.audioCues = new StoryAudioCues( this );
@@ -201,7 +199,7 @@ export class Story {
 
 	get cinematic() { return !! ( this.keeper?.cinematic || this.firstWatch?.cutscene.active || this.storm?.cutscene?.active || this.next?.cinematic ); }
 
-	get signalCanLeave() { return !! this.signal && ! this.guidedSignal?.active && ! [ 'sending', 'replying' ].includes( this.watcher.state ) && ! this.ui.open; }
+	get signalCanLeave() { return !! this.signal && ! [ 'sending', 'replying' ].includes( this.watcher.state ) && ! this.ui.open; }
 
 	get hour() {
 
@@ -333,7 +331,7 @@ export class Story {
 		this.flags.introLessons = { seen: [], pending: [], active: null, gap: 0, yard: true, done: true };
 		this.arrival.group.visible = false;
 		this.lamp.extinguish(); this.lamp.stop(); this.lamp.wind = this.lamp.glow = this.lamp.speed = 0;
-		p.position.set( Math.cos( T.crankAngle ) * 1.95, T.deck, Math.sin( T.crankAngle ) * 1.95 );
+		p.position.set( Math.cos( T.crankView ) * 1.95, T.deck, Math.sin( T.crankView ) * 1.95 );
 		p.mode = 'walk'; p.grounded = true; p.velocity.set( 0, 0, 0 ); p.bob = 0;
 		p.yaw = Math.atan2( p.position.x, p.position.z ); p.pitch = .15; p._camY = null; p.update( 0 );
 		this.hand.carried = this.hand.lit = true;
@@ -445,7 +443,8 @@ export class Story {
 			if ( id === 'brownie' && this.unpacking.stage === 4 ) this.flags.unpacking.examined = true;
 			this.save();
 
-		} );
+		}, { time: clockText( this.h ), date: this.dayText(), duty: this.goal(), chart: ARCHIVE_DOCUMENTS.islandMap,
+			entries: this._journalRows() } );
 
 	}
 
@@ -524,7 +523,7 @@ export class Story {
 		if ( this.next?.active ) return this.next.goal();
 		const b = this.beat;
 		if ( b === 'intro' || b === 'end' ) return '';
-		if ( b === 'crossing' && this.arrivalConversation?.active ) return this.app.isMobile ? 'Listen to the boatman. Read papers opens the packet; Next remark continues.' : 'Listen to the boatman. B opens the papers; Enter continues one remark.';
+		if ( b === 'crossing' && this.arrivalConversation?.active ) return this.app.isMobile ? 'Listen to the boatman. Read papers opens the packet; Next remark continues.' : 'Listen to the boatman. Press any key to continue; B opens the papers.';
 		if ( b === 'crossing' && this.app.isMobile ) return this.arrival.ready ? 'Tap Step ashore to leave the boat.' : 'Read your papers, or tap Go to landing.';
 		if ( b === 'crossing' ) return this.arrival.ready ? 'Enter · Step ashore. B · Read your papers.' : S.GOALS.crossing;
 		if ( this.lamp.lit && this.lamp.wind < WARN && this.lamp.running ) return S.GOALS.bell;
@@ -611,6 +610,7 @@ export class Story {
 		I.add( { id: 'handLamp', at: () => _v.copy( this.hand.rest.position ).setY( this.hand.rest.position.y + 0.15 ), size: 0.32, reach: 2.2, when: () => ! this.hand.carried, text: 'Take the storm lantern', use: () => {
 
 			this.hand.carried = true;
+			if ( ! this.app.isVRPreview ) this.hand.liftFromTable?.( this.app.camera.position );
 			this.toast( this.app.isMobile ? 'Open Tools and tap Lantern to light it or put it out.' : 'L lights the lantern and puts it out.', 5000 );
 			this.save();
 
@@ -624,7 +624,7 @@ export class Story {
 			when: () => !! this._lensText(),
 			use: () => this._useLens(),
 		} );
-		I.add( { id: 'crank', at: T.crank, reach: 1.7, size: 0.3, hold: 1e9,
+		I.add( { id: 'crank', at: T.crank, reach: 1.5, size: 0.3, hold: 1e9,
 			when: () => ! this.keeper?.linear || this.keeper.allows( 'crank' ),
 			text: () => ( this.lamp.wind >= 0.999 ? 'The machine is fully wound' : 'Wind the machine' ),
 			progress: () => this.lamp.wind,
@@ -686,6 +686,7 @@ export class Story {
 		const ds = this.doors[ name ];
 		const open = ds[ 0 ].target > 0.5 ? 0 : 1;
 		for ( const d of ds ) d.target = open;
+		this.app.keeperHands?.reachDoor?.( ds[ 0 ] );
 		if ( this.sound ) this.sound.door( name, open, ds[ 0 ].center );
 		if ( name === 'gate' && open ) this.firstWatch?.openGate( 0 );
 
@@ -918,23 +919,64 @@ export class Story {
 
 	// ---- the Watcher: telescope and signal lamp
 
+	_updateOptics( dt, canUse = true ) {
+		const app = this.app;
+		const scope = ! this.signal && this.hasTelescope && app.input.rightDown && app.input.enabled && canUse;
+		const want = this.signal || scope, blend = 1 - Math.exp( - dt / 0.12 );
+		this.tel += ( Number( !! want ) - this.tel ) * blend;
+		this._scopeMask = ( this._scopeMask || 0 ) + ( Number( !! scope ) - ( this._scopeMask || 0 ) ) * blend;
+		// Keep the headland and sea visible during conversation. The close,
+		// circular telescope remains available for freely examining distant things.
+		const fov = MathUtils.lerp( app.camera.fov, this.signal ? 16 : scope ? 3.5 : this.baseFov, blend );
+		if ( Math.abs( app.camera.fov - fov ) > 1e-3 ) {
+			app.camera.fov = fov;
+			app.camera.updateProjectionMatrix();
+		}
+		app.player.lookScale = fov / this.baseFov;
+		this.ui.telescope( this.signal ? 0 : MathUtils.smoothstep( this._scopeMask, 0.4, 0.95 ) );
+		Beams.uniforms.gain.value = 1 + 6 * this.tel;
+	}
+
+	_frameSignal() {
+		const cam = this.app.camera;
+		cam.position.set( TOWER.signalStand.x, TOWER.deck + 1.62, TOWER.signalStand.z );
+		const at = this._herRender( _w );
+		// Put the far lamp just above centre, leaving water below the horizon.
+		at.y -= at.distanceTo( cam.position ) * Math.tan( MathUtils.degToRad( cam.fov * 0.1 ) );
+		cam.lookAt( at );
+	}
+
 	_enterSignal() {
 
 		this.signal = true;
+		this._scopeMask = 0;
+		this.ui.telescope( 0 );
 		this.app.player.busy = true;
 		this.app.input.enabled = false;
 		// stand at the lamp
 		const p = this.app.player;
 		p.position.set( TOWER.signalStand.x, TOWER.deck, TOWER.signalStand.z );
-		if ( ! this.guidedSignal.enter() && ( this.watcher.state === 'calling' || this.watcher.state === 'steady' ) ) this.watcher.answer();
+		// Older watches may be paused partway through the former shutter lesson.
+		// Keep their selected words and branch, then let the keeper send them.
+		this.watcher.resumeAutomaticReply();
+		const lesson = this.flags.signalLesson;
+		if ( lesson?.pendingChoice !== undefined ) {
+			if ( this.watcher.state === 'waiting' ) this.watcher.reply( lesson.pendingChoice );
+			delete lesson.pendingChoice;
+		}
+		if ( this.watcher.state === 'calling' || this.watcher.state === 'steady' ) this.watcher.answer();
+		this.ui.signalView( true );
 		this.ui.setHUD( false );
 
 	}
 
 	_leaveSignal() {
 
-		this.guidedSignal?.pause();
 		this.signal = false;
+		this._leaveIn = 0;
+		this._scopeMask = 0;
+		this.ui.telescope( 0 );
+		this.ui.signalView( false );
 		this._signalEpoch = ( this._signalEpoch || 0 ) + 1;
 		this._hurry = false;
 		this.app.player.busy = false;
@@ -961,7 +1003,7 @@ export class Story {
 		if ( this.cutsceneReview?.active ) return;
 		if ( this.app.devMenu?.open ) return;
 		if ( this.cinematic ) return;
-		if ( this.lampStudy?.active || this.guidedSignal?.active ) return;
+		if ( this.lampStudy?.active ) return;
 
 		if ( this.islandReveal.active ) {
 			if ( e.code === 'Escape' && ! e.repeat ) { e.preventDefault(); this.islandReveal.skip(); }
@@ -974,6 +1016,17 @@ export class Story {
 			this._readPapers();
 			return;
 
+		}
+		// The handover owns ordinary key presses while a remark is visible.
+		// Keep paper, pause/debug, browser shortcuts and focused controls usable.
+		if ( this.arrivalConversation?.active && ! this.paused && ! this.ui.open && ! this.app.mobile?.paused
+			&& ! this.app.freeCam && ! this.app.ui?.ui?.photoMode && ! this.app.ui?.ui?.panelOpen && this.app.input?.enabled !== false
+			&& ! globalThis.document?.hidden && ! e.repeat && ! e.ctrlKey && ! e.metaKey && ! e.altKey
+			&& ! /^(Escape|Backquote|Tab|Shift|Control|Alt|Meta|CapsLock|F\d)/.test( e.code )
+			&& ! e.target?.closest?.( 'input, select, textarea, button, [contenteditable=true]' ) ) {
+			e.preventDefault(); e.stopImmediatePropagation?.();
+			this._advanceArrival();
+			return;
 		}
 
 		if ( ! this.signal || this.ui.open || this.paused || this.app.mobile?.paused ) return;
@@ -996,7 +1049,7 @@ export class Story {
 	mobileCommand( command ) {
 		if ( this.cutsceneReview?.active ) return;
 		if ( this.cinematic ) return;
-		if ( this.islandReveal?.active || this.guidedSignal?.active ) return;
+		if ( this.islandReveal?.active ) return;
 		if ( this.ui.open || this.paused || this.app.mobile?.paused || this.beat === 'intro' || this.beat === 'end' ) return;
 		if ( command === 'leave' && this.lampStudy?.active ) return this.lampStudy.leave();
 		if ( command === 'papers' && ! this.signal ) return this._readPapers();
@@ -1022,10 +1075,12 @@ export class Story {
 		this._choosing = true;
 		const v = await this.ui.choose( {
 			title: S.SIGNAL_UI.title,
-			intro: `Gallan Head: ${ w.node.her.replace( / K$/, '' ) }\n\nChoose your reply. ${ this.guidedSignal.eligible && ! this.guidedSignal.state.firstReplyDone ? 'The shutter guide will help you send it.' : 'The lamp sends your chosen words.' }`,
+			intro: w.node.her.replace( / K$/, '' ),
+			translation: w.translation,
+			language: w.node.language,
+			cls: 'is-signal-reply',
 			options: w.options.map( ( o, i ) => ( {
-				label: o.code ? `${ o.code } · ${ o.text }` : o.text,
-				sub: `${ o.code ? 'Station signal' : 'Spelled out' } · about ${ o.minutes } ${ o.minutes === 1 ? 'minute' : 'minutes' }`,
+				label: o.text,
 				value: i,
 			} ) ),
 			cancel: 'Step away from the lamp',
@@ -1039,7 +1094,7 @@ export class Story {
 
 		}
 
-		if ( ! this.guidedSignal.reply( v ) ) w.reply( v );
+		w.reply( v );
 		if ( this.sound ) this.sound.shutter();
 
 	}
@@ -1089,11 +1144,8 @@ export class Story {
 
 		}
 
-		if ( this.guidedSignal.update( dt ) ) { this._hurry = false; return; }
-
 		const wasDone = w.state === 'done';
-		const completedByInput = this._hurry && w.state === 'sending' && watched;
-		w.update( dt, { watched, hurry: this._hurry } );
+		w.update( dt, { watched, hurry: this._hurry, conversation: this.signal } );
 		this._hurry = false;
 		if ( ! wasDone && w.state === 'done' ) {
 
@@ -1110,7 +1162,7 @@ export class Story {
 			this.firstWatch?.afterContact();
 			// A revealed final line still needs reading time. E/Esc or the
 			// touch leave action can return to the watch sooner.
-			this._leaveIn = completedByInput && ! w.lost ? Math.max( 3.5, ( w.node?.her || '' ).split( /\s+/ ).length / 3 ) : 1.8;
+			this._leaveIn = ! w.lost ? Math.max( 4, ( w.node?.her || '' ).split( /\s+/ ).length / 2.5 ) : 1.8;
 			this.save();
 
 		}
@@ -1119,22 +1171,23 @@ export class Story {
 		const f = Beams.uniforms.far.value[ 0 ];
 		f.set( this.her.x, this.her.y, this.her.z, HER_LAMP * w.lamp );
 		if ( this.signalLight ) this.signalLight.scale = w.yourLamp;
+		this.ui.signalView( this.signal, w.lamp, w.yourLamp );
 
 		// the strip
 		if ( this.signal ) {
 
-			if ( w.state === 'sending' ) this.ui.strip( { from: 'Gallan Head', text: w.text, cursor: true, hint: visible ? ( this.app.isMobile ? 'Tap Finish message to reveal the full message' : 'Space: finish this message' ) : 'Her light is lost in the haze', morse: w.rawMorse.slice( -100 ), translation: w.translation, language: w.node.language } );
-			else if ( w.state === 'replying' ) this.ui.strip( { from: 'You', text: w.log[ w.log.length - 1 ].text, hint: this.app.isMobile ? 'Tap Finish message to finish sending' : 'Space: finish sending', morse: w.rawMorse.slice( -100 ) } );
+			if ( w.state === 'sending' ) this.ui.strip( { from: 'Gallan Head', text: w.text.replace( / K$/, '' ), hint: visible ? ( this.app.isMobile ? 'Finish message' : 'Space · Read now' ) : 'Her light is lost in the haze', translation: w.translation, language: w.node.language } );
+			else if ( w.state === 'replying' ) this.ui.strip( { from: 'You · Sending', text: w.log[ w.log.length - 1 ].text, hint: this.app.isMobile ? 'Finish message' : 'Space · Finish sending' } );
 			else if ( w.state === 'waiting' ) {
 
-				this.ui.strip( { from: 'Gallan Head', text: w.node.her.replace( / K$/, '' ), hint: S.SIGNAL_UI.replyHint, morse: w.rawMorse.slice( -100 ), translation: w.translation, language: w.node.language } );
+				this.ui.strip( { from: 'Gallan Head', text: w.node.her.replace( / K$/, '' ), translation: w.translation, language: w.node.language } );
 				if ( ! this._choosing ) this._choose();
 
-			} else if ( w.state === 'done' ) this.ui.strip( { from: 'Gallan Head', text: w.node?.her.replace( / K$/, '' ) || 'GOOD NIGHT', hint: this.app.isMobile ? 'Tap Leave signal when you are ready' : 'E or Esc: leave the signal lamp', morse: w.rawMorse.slice( -100 ), translation: w.translation, language: w.node?.language } );
+			} else if ( w.state === 'done' ) this.ui.strip( { from: 'Gallan Head', text: w.node?.her.replace( / K$/, '' ) || 'GOOD NIGHT', hint: this.app.isMobile ? 'Leave signal when you are ready' : 'E / Esc · Step away', translation: w.translation, language: w.node?.language } );
 
 		} else if ( watched && w.state === 'sending' ) {
 
-			this.ui.strip( { from: 'Gallan Head, through the telescope', text: w.text, cursor: true, hint: S.SIGNAL_UI.readingHint, morse: w.rawMorse.slice( -100 ), translation: w.translation, language: w.node.language } );
+			this.ui.strip( { from: 'Gallan Head, through the telescope', text: w.text, hint: S.SIGNAL_UI.readingHint, translation: w.translation, language: w.node.language } );
 
 		} else if ( watched && w.state === 'calling' ) {
 
@@ -1194,7 +1247,6 @@ export class Story {
 
 	update( dt ) {
 		this.gateWork?.update();
-		if ( this.guidedSignal?.active && this.guidedSignal.blocked ) this.guidedSignal.update( 0 );
 		this.audioCues?.update( dt, this.paused || this.ui.open || !! this.app.mobile?.paused || !! globalThis.document?.hidden );
 		if ( this.firstWatch?.updateReveal( dt, this.paused || !! this.app.mobile?.paused || !! this.app.devMenu?.open || !! globalThis.document?.hidden ) ) { this.lamp.update( dt, 0 ); return; }
 		if ( this.cutsceneReview?.update( dt ) ) return;
@@ -1248,6 +1300,7 @@ export class Story {
 			return;
 		}
 		if ( this.next.active ) { this.ui.arrival( null ); this.next.update( dt, modal ); this.lampStudy.update( dt ); return; }
+		if ( this.next.air ) this.next.releaseFogLighting(); // left by a chapter jump: its fog light must not follow
 		if ( this.storm?.active ) { this.storm.update( dt ); this.weatherObservations.updateLabels(); return; }
 		if ( this.later?.active ) { this.later.update( dt ); this.weatherObservations.updateLabels(); return; }
 		if ( this.returningLight.active ) { this.returningLight.update( dt ); this.weatherObservations.updateLabels(); return; }
@@ -1295,32 +1348,19 @@ export class Story {
 		for ( const name in this.doors ) for ( const d of this.doors[ name ] ) updateDoor( d, dt );
 
 		// the telescope: hold the right mouse button
-		const want = ( this.signal || ( this.hasTelescope && app.input.rightDown && app.input.enabled && ! modal && ! app.freeCam ) ) ? 1 : 0;
-		this.tel += ( want - this.tel ) * ( 1 - Math.exp( - dt / 0.12 ) );
-		const fov = MathUtils.lerp( this.baseFov, 3.5, this.tel );
-		if ( Math.abs( app.camera.fov - fov ) > 1e-3 ) {
-
-			app.camera.fov = fov;
-			app.camera.updateProjectionMatrix();
-
-		}
-
-		app.player.lookScale = fov / this.baseFov;
-		this.ui.telescope( MathUtils.smoothstep( this.tel, 0.4, 0.95 ) );
-		Beams.uniforms.gain.value = 1 + 6 * this.tel;
+		this._updateOptics( dt, ! modal && ! app.freeCam );
 
 		if ( ! this.paused && ! modal && ! app.freeCam && ! app.ui?.ui?.photoMode && ! globalThis.document?.hidden ) this._updateWatcher( dt, density );
 		this._updateEerie( dt );
-		if ( this._leaveIn > 0 && ( this._leaveIn -= dt ) <= 0 && this.signal ) this._leaveSignal();
+		if ( ! this.paused && ! modal && ! app.freeCam && ! app.ui?.ui?.photoMode && ! app.mobile?.paused && ! app.devMenu?.open && ! globalThis.document?.hidden
+			&& this._leaveIn > 0 && ( this._leaveIn -= dt ) <= 0 && this.signal ) this._leaveSignal();
 
 		// at the signal lamp the view is held on Gallan Head
 		if ( this.signal ) {
 
 			// (a page closing gives the walker its keys back: not while at the lamp)
 			app.input.enabled = false;
-			const cam = app.camera;
-			cam.position.set( TOWER.signalStand.x, TOWER.deck + 1.62, TOWER.signalStand.z );
-			cam.lookAt( this._herRender( _w ) );
+			this._frameSignal();
 			app.player.prompt = null;
 
 		} else if ( ! modal && this.beat !== 'intro' ) {
@@ -1335,7 +1375,7 @@ export class Story {
 		this.ui.setClock( `${ clockText( this.h ) } · ${ this.dayText() }` );
 		this.ui.setObjective( this.beat === 'intro' ? '' : this.goal() );
 		this.ui.guidance( storyGuidance( this ), app.camera, !! app.player.prompt );
-		this.ui.guidance( lanternPickupGuidance( this ), app.camera, this.interact.current?.id === 'handLamp', this.ui.pickupGuide );
+		this.ui.guidance( null, app.camera, false, this.ui.pickupGuide );
 		const blockedReading = this.paused || modal || app.freeCam || app.ui?.ui?.photoMode || !! globalThis.document?.hidden;
 		const keeperLine = this.keeper?.update( dt, { blocked: blockedReading } );
 		const unpackingLine = this.unpacking.update( dt, { blocked: blockedReading || !! keeperLine } );
@@ -1419,8 +1459,9 @@ export class Story {
 	}
 
 	_restore( s ) {
-		this.next?.smoke?.release?.(); this.next?.releaseFogLighting?.(); this.firstWatch?.closeReveal(); this.storm?.cutscene?.close(); this.next?.smoke?.close?.(); this.guidedSignal?.pause(); this.audioCues?.stop();
+		this.next?.smoke?.release?.(); this.next?.releaseFogLighting?.(); this.firstWatch?.closeReveal(); this.storm?.cutscene?.close(); this.next?.smoke?.close?.(); this.audioCues?.stop();
 		this.signal = false; this._signalEpoch = ( this._signalEpoch || 0 ) + 1; this._choosing = false; this._hurry = false;
+		this.ui.signalView( false );
 		this.keeper?.cutscene.close(); this.keeper?.firstLight.close(); this.keeper?.firstLight.stopMusic();
 		this.safeCheckpoint = s.safeCheckpoint || JSON.parse( JSON.stringify( { ...s, safeCheckpoint: undefined } ) );
 		this.app.coastal?.load( s.coast );

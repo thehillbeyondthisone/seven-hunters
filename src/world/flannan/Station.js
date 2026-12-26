@@ -1,7 +1,7 @@
 import { gateWorkPart } from './GateWorkProps.js';
 import { keeperCraft } from './KeeperCraft.js';
 import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector3 } from '../../engine/index.js';
-import { createLanternGlass, createLensMaterial, createBurnerFlameMaterial, createStationTimber, createStationFlags, createStationMasonry, createLandingConcrete, createLandingRock, createStationIron } from './StationMaterials.js';
+import { createLanternGlass, createLensMaterial, createBurnerFlameMaterial, createStationTimber, createStationFlags, createStationMasonry, createLandingConcrete, createLandingRock, createStationIron, EAST_STAIR_WEAR_RUN, LANDING_RAIL_WEAR, landingRailFinish } from './StationMaterials.js';
 import { dressEastLanding } from './LandingCraft.js';
 import { bolt, railShoe } from './ApparatusCraft.js';
 import { balconyCraft } from './BalconyCraft.js';
@@ -99,7 +99,7 @@ const SIGNAL_FINISH = {
 };
 
 const I4 = new Matrix4();
-const WINDOW = { trim: P.trim, trimPaint: 0.95, weather: 0.12, accent: P.door, paint: 0.8, curtain: P.curtain, litChance: 0.45 };
+const WINDOW = { trim: P.trim, trimPaint: 0.95, weather: 0.12, accent: P.door, paint: 0.8, curtain: P.curtain, litChance: 0.45, interior: true };
 
 // Separate boards carry vertical grain; ledges carry horizontal grain. The old
 // tongue-and-groove shader swapped u/v after boxPart had already aligned them.
@@ -154,7 +154,7 @@ function stationDoorUnit( B, rand, cx, floorY, interior = false ) {
 
 // a box in the builder's current frame with uvs in metres continuous over a whole wall: u = x + u0 along
 // the faces (z across on the ends), v = y - v0. skip: 1 +x, 2 -x, 4 +y, 8 -y, 16 +z, 32 -z
-function wallBox( B, key, x0, x1, y0, y1, z0, z1, { v0 = Y0, u0 = 0, tint, data, skip = 0 } ) {
+function wallBox( B, key, x0, x1, y0, y1, z0, z1, { v0 = Y0, u0 = 0, tint, data, skip = 0, planarUV = false } ) {
 
 	if ( x1 - x0 < 1e-3 || y1 - y0 < 1e-3 || z1 - z0 < 1e-3 ) return;
 	const p = [], n = [], uv = [], idx = [];
@@ -163,7 +163,7 @@ function wallBox( B, key, x0, x1, y0, y1, z0, z1, { v0 = Y0, u0 = 0, tint, data,
 		const base = p.length / 3;
 		p.push( ...a, ...b, ...c, ...d );
 		for ( let k = 0; k < 4; k ++ ) n.push( nx, ny, nz );
-		uv.push( ...uvs );
+		uv.push( ...( planarUV ? [ a[0], a[2], b[0], b[2], c[0], c[2], d[0], d[2] ] : uvs ) );
 		idx.push( base, base + 1, base + 2, base, base + 2, base + 3 );
 
 	};
@@ -654,12 +654,13 @@ function keepersRoom( ctx, parts, S ) {
 	chair( - 6.4, 2.6, Math.PI * 0.6, 0.29 );
 
 	// the oilskins: one set on the pegs by the door, a peg rail with two empty pegs
-	B.pushAt( R.x1, F, 3.5, - Math.PI / 2 );
+	B.pushAt( .45, F, R.z1 - .05, Math.PI );
 	B.box( 'stationTimber', 0, 1.75, 0.03, 0.9, 0.08, 0.04, { grain: 0, ...wood( 0.31, 0.3 ) } );
 	for ( const x of [ - 0.3, 0, 0.3 ] ) B.rod( 'stationTimber', [ x, 1.75, 0.05 ], [ x, 1.78, 0.14 ], 0.012, 0.012, { segs: 5, ...wood( 0.33, 0.3 ) } );
 	roomCraft(B,'oilskins');
 	B.pop();
-	R.oilskins = new Vector3( R.x1 - 0.15, F + 1.4, 3.2 );
+	R.oilskins = new Vector3( .15, F + 1.4, R.z1 - .23 );
+	colliders.addBox( new Vector3( .28, F + 1.32, R.z1 - .21 ), new Vector3( .47, .59, .2 ), 0, { tag: 'furniture' } );
 	dressKeepersRoom( ctx, R, F, parts );
 	nextRooms( ctx, parts, F, R.ceiling, P, door );
 
@@ -868,22 +869,25 @@ function lanternFloor( B, y, top, under ) {
 // a door that swings about a vertical hinge: the leaf is built by leaf( B ) in a frame with the hinge at
 // the origin, the leaf along +x, its outside toward -z; open( 0..1 ) turns it by up to `swing` (radians, +:
 // the free end toward -z). While shut, `block` (a solid collider box) fills the opening.
-function door( ctx, { name, hinge, ry, swing, width, height, leaf, prompt } ) {
+function door( ctx, { name, hinge, ry, swing, width, height, leaf, prompt, leafCollision = false } ) {
 
 	const B = new Builder();
 	leaf( B );
 	const c = Math.cos( ry ), s = Math.sin( ry ), mid = width / 2;
 	const center = new Vector3( hinge.x + c * mid, hinge.y + height / 2, hinge.z - s * mid );
-	const block = ctx.colliders.addBox( center, new Vector3( mid, height / 2, 0.12 ), ry, { tag: 'door-' + name } );
-	return { name, B, hinge, ry, swing, width, height, block, center, prompt, open: 0, target: 0 };
+	const block = ctx.colliders.addBox( center, new Vector3( mid, height / 2, leafCollision ? .04 : .12 ), ry, { tag: 'door-' + name } );
+	return { name, B, hinge, ry, swing, width, height, block, center, prompt, leafCollision, open: 0, target: 0 };
 
 }
 
 // the walkway door: an iron leaf with a glazed upper half, hinged at the jamb ah (atan2 angle)
-function lanternDoor( ctx, hinge, ah, width, height, rand ) {
+function lanternDoor( ctx, hinge, angle, width, height, rand ) {
 
 	return door( ctx, {
-		name: 'gallery', hinge, ry: Math.atan2( - Math.cos( ah ), - Math.sin( ah ) ), swing: 1.75, width, height,
+		// Align the shut leaf with the chord across the opening. The outside hinge
+		// lets it fold back along the drum's tangent: any less and the free end
+		// stands out into the balcony lane, at the signal lamp.
+		name: 'gallery', hinge, ry: Math.atan2( - Math.cos( angle ), - Math.sin( angle ) ), swing: Math.PI + angle - Math.atan2( hinge.z, hinge.x ), width, height, leafCollision: true,
 		leaf: ( B ) => {
 
 			const iron = { tint: lin( 0x4a5750 ), data: HARD( 0.61, -1, 0, .54 ) };
@@ -926,9 +930,13 @@ function lensPedestal( ctx, parts, deck, gm ) {
 		bolt( B, [ Math.cos( a ) * .49, deck + .151, Math.sin( a ) * .49 ], [ 0, 1, 0 ], iron, .021 );
 	}
 	B.cyl( 'hard', 0, deck + 0.15, 0, 0.36, 0.42, 1.55, { segs: 24, ...iron } );
-	// the machine: a cabinet on the column facing the hatch, the winding square and its crank
-	const ca = TOWER.crankAngle = TOWER.hatch.angle + 1.05;
-	B.pushAt( 0, 0, 0, Math.PI / 2 - ca );
+	// On the side you arrive at, between the balcony door and the telescope. Facing the
+	// stair head itself puts the hatch's guard rail across the crank; the far side hides
+	// it behind the column and crowds the stool and drawings.
+	const ca = TOWER.crankAngle = TOWER.hatch.angle + 132 * Math.PI / 180;
+	// where to stand, or put a camera, by the wall: past the telescope lying on the sill
+	TOWER.crankView = ca + .45;
+	B.pushAt( Math.cos( ca ) * .12, .12, Math.sin( ca ) * .12, Math.PI / 2 - ca );
 	B.box( 'hard', 0, deck + 0.95, 0.45, 0.62, 0.7, 0.3, iron );
 	B.box( 'hard', 0, deck + 0.95, 0.61, 0.5, 0.58, 0.02, brass );
 	// Recessed service-door seam, hinge knuckles and fasteners around the winding square.
@@ -939,7 +947,7 @@ function lensPedestal( ctx, parts, deck, gm ) {
 	B.cyl( 'hard', 0, deck + 1.0, .626, .085, .085, .012, { rx: Math.PI / 2, segs: 20, ...iron } );
 	B.cyl( 'hard', 0, deck + 1.0, 0.62, 0.05, 0.05, 0.08, { rx: Math.PI / 2, segs: 10, ...brass } );
 	B.pop();
-	TOWER.crank = new Vector3( Math.cos( ca ) * 0.7, deck + 1.0, Math.sin( ca ) * 0.7 );
+	TOWER.crank = new Vector3( Math.cos( ca ) * .82, deck + 1.12, Math.sin( ca ) * .82 );
 	const crank = new Builder();
 	keeperCraft(crank,'crank');
 	parts.crank = { B: crank, position: TOWER.crank.clone(), ry: Math.PI / 2 - ca };
@@ -1274,51 +1282,70 @@ function tower( ctx, parts ) {
 	portholeDrum( B, { bottom: deck, top, radius: G.wallOuter, doorAngle: ga, doorHalf: gw, paint: drumPaint, iron } );
 	// Keep the cleaning ledge inside the walking lane, including room to turn
 	// clear of the doorway. Its former overhang pinched a standing capsule.
-	sectorSlab( B, 'hard', G.wallInner, G.ledgeOuter, gPast[ 0 ], gPast[ 1 ], top, top + 0.1, drumPaint, 64 );
-	B.torus( 'hard', 0, deck + 0.035, 0, 2.6, 0.035, { radial: 6, tubular: 64, ...drumPaint } );
+	// It stops short of the arc where the open door parks against the drum, as do the
+	// skirting and the lower cleaning rail; the upper rail passes over the leaf.
+	const park = ga - gw - 0.36, railEnds = [ ga + gw + 0.05, park - 0.03 + Math.PI * 2 ];
+	const arcOf = ( a0, a1 ) => ( { arc: a1 - a0, ry: - a0 } );
+	sectorSlab( B, 'hard', G.wallInner, G.ledgeOuter, gPast[ 0 ], park + Math.PI * 2, top, top + 0.1, drumPaint, 60 );
+	sectorSlab( B, 'hard', G.wallInner, G.wallOuter, park + Math.PI * 2, gPast[ 1 ], top, top + 0.1, drumPaint, 6 );
+	B.torus( 'hard', 0, deck + 0.035, 0, 2.6, 0.035, { radial: 6, tubular: 64, ...arcOf( gPast[ 0 ], gPast[ 1 ] - 0.2 ), ...drumPaint } );
+	const posts = [ ...railEnds ];
 	for ( let i = 0; i < 24; i ++ ) {
 
 		const a = ( i + 0.5 ) / 24 * Math.PI * 2;
-		if ( Math.abs( Math.atan2( Math.sin( a - ga ), Math.cos( a - ga ) ) ) < gw + 0.12 ) continue;
+		if ( a < park || a > ga + gw + 0.12 ) posts.push( a );
+
+	}
+
+	for ( const a of posts ) {
+
 		B.rod( 'hard', [ Math.cos( a ) * G.cleaningRail, top + 0.1, Math.sin( a ) * G.cleaningRail ], [ Math.cos( a ) * G.cleaningRail, top + 0.95, Math.sin( a ) * G.cleaningRail ], 0.016, 0.014, { segs: 5, ...iron } );
 
 	}
 
 	B.torus( 'hard', 0, top + 0.95, 0, G.cleaningRail, 0.022, { radial: 5, tubular: 64, ...iron } );
-	B.torus( 'hard', 0, top + 0.48, 0, G.cleaningRail, 0.012, { radial: 5, tubular: 64, ...iron } );
+	B.torus( 'hard', 0, top + 0.48, 0, G.cleaningRail, 0.012, { radial: 5, tubular: 64, ...arcOf( ...railEnds ), ...iron } );
 	// the door's frame: jambs through the pedestal and the sill, a head; the leaf is a moving part
 	const doorTop = deck + 1.95;
+	const frameRadius = ( G.wallInner + G.wallOuter ) / 2;
+	const frameDepth = G.wallOuter - G.wallInner;
+	const hingeRadius = G.wallOuter + .035;
+	const apertureWidth = 2 * hingeRadius * Math.sin( gw );
 	const doorPaint = { tint: lin( 0x4a5750 ), data: HARD( .64, -1, 0, .54 ) };
 	for ( const a of [ ga - gw, ga + gw ] ) {
 
 		B.pushAt( 0, 0, 0, Math.PI / 2 - a );
-		B.box( 'hard', 0, ( deck + doorTop ) / 2, 2.21, 0.06, doorTop - deck, 0.3, doorPaint );
-		for ( const radius of [ 2.054, 2.366 ] ) {
+		B.box( 'hard', 0, ( deck + doorTop ) / 2, frameRadius, 0.06, doorTop - deck, frameDepth, doorPaint );
+		colliders.addBox( new Vector3( Math.cos( a ) * frameRadius, ( deck + doorTop ) / 2, Math.sin( a ) * frameRadius ),
+			new Vector3( .041, ( doorTop - deck ) / 2, frameDepth / 2 + .012 ), Math.PI / 2 - a, { tag: 'galleryJamb' } );
+		for ( const radius of [ G.wallInner - .006, G.wallOuter + .006 ] ) {
 			B.box( 'hard', 0, ( deck + doorTop ) / 2, radius, .082, doorTop - deck, .012, doorPaint );
-			for ( const y of [ deck + .15, deck + 1.08, doorTop - .13 ] ) bolt( B, [ 0, y, radius ], [ 0, 0, radius < 2.2 ? -1 : 1 ], doorPaint, .006 );
+			for ( const y of [ deck + .15, deck + 1.08, doorTop - .13 ] ) bolt( B, [ 0, y, radius ], [ 0, 0, radius < frameRadius ? -1 : 1 ], doorPaint, .006 );
 		}
 		B.pop();
 
 	}
 
 	B.pushAt( 0, 0, 0, Math.PI / 2 - ga );
-	B.box( 'hard', 0, doorTop + 0.03, 2.1, 0.76, 0.06, 0.5, doorPaint );
-	B.box( 'hard', 0, doorTop + .065, 2.21, .86, .025, .38, doorPaint );
-	B.box( 'hard', 0, deck + .014, 2.25, .77, .028, .38, { tint: lin( 0x7e887e ), data: HARD( .69, -1, .15, .65 ) } );
+	B.box( 'hard', 0, doorTop + 0.03, frameRadius, apertureWidth + .06, 0.06, frameDepth + .04, doorPaint );
+	B.box( 'hard', 0, doorTop + .065, frameRadius, apertureWidth + .14, .025, frameDepth + .06, doorPaint );
+	B.box( 'hard', 0, deck + .014, frameRadius, apertureWidth, .028, frameDepth + .04, { tint: lin( 0x7e887e ), data: HARD( .69, -1, .15, .65 ) } );
 	// The inner stop and outer drip edge make the frame meet the drum as a
 	// fitted assembly. Their small relief leaves the walking aperture intact.
-	for ( const [ radius, face ] of [ [ 2.035, -1 ], [ 2.385, 1 ] ] ) {
-		doorPanelBorder( B, 'hard', 0, deck + 1, radius, .86, 2,
+	for ( const [ radius, face ] of [ [ G.wallInner - .025, -1 ], [ G.wallOuter + .025, 1 ] ] ) {
+		doorPanelBorder( B, 'hard', 0, deck + 1, radius, apertureWidth + .1, 2,
 			[ [ 0, 0 ], [ .008, .012 ], [ .033, .012 ], [ .049, .003 ] ], doorPaint, [ face ] );
 	}
 	B.pop();
-	const leafHinge = new Vector3( Math.cos( ga - gw ) * 2.32, deck, Math.sin( ga - gw ) * 2.32 );
-	parts.doors.push( lanternDoor( ctx, leafHinge, ga - gw, 2 * 2.32 * Math.sin( gw ) - 0.02, doorTop - deck - 0.02, rand ) );
+	const leafHinge = new Vector3( Math.cos( ga - gw ) * hingeRadius, deck, Math.sin( ga - gw ) * hingeRadius );
+	parts.doors.push( lanternDoor( ctx, leafHinge, ga, apertureWidth - .02, doorTop - deck - .02, rand ) );
 
 	// the lantern: sixteen panes (a transparent mesh of their own), a diamond lattice of astragals, a sill
 	// and a cornice ring
 	const g0 = top + 0.12, g1 = g0 + 2.8, R = 2.0, N = 16;
-	sectorSlab( B, 'hard', 1.98, 2.1, gPast[ 0 ], gPast[ 1 ], top + 0.1, top + 0.24, iron, 32 );
+	// the sill ends with the panes, so its cut ends sit behind the door frame
+	sectorSlab( B, 'hard', 1.98, 2.1, ga + Math.PI / N, ga - Math.PI / N + Math.PI * 2, top + 0.1, top + 0.24, iron, 32 );
+
 	const pw = 2 * R * Math.sin( Math.PI / N ), pc = R * Math.cos( Math.PI / N );
 	for ( let i = 0; i < N; i ++ ) {
 
@@ -1380,7 +1407,7 @@ function tower( ctx, parts ) {
 	colliders.addRing( 0, 0, G.wallInner, G.wallOuter + 0.035, deck - 0.05, g1, { gaps: [ [ ga - gw, ga + gw ] ], tag: 'lantern' } );
 	// The cleaning ledge projects beyond the drum at shoulder height. A standing
 	// capsule must clear it too; the old wall stopped inside the visible pedestal.
-	colliders.addRing( 0, 0, G.wallInner, G.ledgeOuter, top, top + 0.95, { gaps: [ [ ga - gw, ga + gw ] ], tag: 'lanternLedge' } );
+	colliders.addRing( 0, 0, G.wallInner, G.ledgeOuter, top, top + 0.95, { gaps: [ [ park, ga + gw ] ], tag: 'lanternLedge' } );
 	colliders.addRing( 0, 0, G.rail - G.railTube, G.rail + G.railTube, deck - 0.05, deck + 2.6, { tag: 'railing' } );
 	colliders.addCylinder( 0, 0, 0.55, deck - 0.05, gm + 0.8, { tag: 'pedestal' } );
 	// Stepped collision follows the optic crown; the existing hatch and walking ring stay clear.
@@ -1548,13 +1575,19 @@ function landing( ctx, name, L ) {
 	// Its dimensions and fittings are a reconstruction, not a measured dock plan.
 	const plinth = ( x0, x1, z0, z1, bottom, top ) => {
 		const c = 0.28, outline = [ [ x0 + c, z0 ], [ x1 - c, z0 ], [ x1, z0 + c ], [ x1, z1 - c ], [ x1 - c, z1 ], [ x0 + c, z1 ], [ x0, z1 - c ], [ x0, z0 + c ] ];
-		const upper = outline.map( ( [ x, z ] ) => [ x, top, z ] );
+		const east = name === 'east', bevel = east ? .034 : 0;
+		const inset = ( value, min, max ) => value + ( value > ( min + max ) / 2 ? -bevel : bevel );
+		const upper = outline.map( ( [ x, z ] ) => [ inset( x, x0, x1 ), top, inset( z, z0, z1 ) ] );
+		const lip = outline.map( ( [ x, z ] ) => [ x, top - bevel, z ] );
 		const lower = outline.map( ( [ x, z ] ) => [ x + ( x > ( x0 + x1 ) / 2 ? 0.16 : -0.16 ), bottom, z + ( z > ( z0 + z1 ) / 2 ? 0.16 : -0.16 ) ] );
-		const uv = p => [ p[0] + p[2] * 0.4, p[1] ];
-		poly( B, 'landingConcrete', upper, uv, { ...concrete( .11 ), face: [ 0, 1, 0 ] } );
+		const finish = east ? { ...concrete( .11 ), data: [ .11, 7, top, x1 ] } : concrete( .11 );
+		const uv = east ? ( p => [ p[0], p[2] ] ) : ( p => [ p[0] + p[2] * 0.4, p[1] ] );
+		poly( B, 'landingConcrete', upper, uv, { ...finish, face: [ 0, 1, 0 ] } );
 		for ( let i = 0; i < outline.length; i ++ ) {
 			const j = ( i + 1 ) % outline.length;
-			poly( B, 'landingConcrete', [ upper[i], lower[i], lower[j], upper[j] ], uv, { ...concrete( .11 ), face: [ ( outline[i][0] + outline[j][0] - x0 - x1 ), 0, ( outline[i][1] + outline[j][1] - z0 - z1 ) ] } );
+			const face = [ outline[i][0] + outline[j][0] - x0 - x1, 0, outline[i][1] + outline[j][1] - z0 - z1 ];
+			poly( B, 'landingConcrete', [ lip[i], lower[i], lower[j], lip[j] ], uv, { ...finish, face } );
+			if ( east ) poly( B, 'landingConcrete', [ upper[i], lip[i], lip[j], upper[j] ], uv, { ...finish, face } );
 		}
 	};
 	plinth( -1.5, 7.5, -3.3, 3.3, -2.5, stageY );
@@ -1565,6 +1598,7 @@ function landing( ctx, name, L ) {
 
 	// the flight: one riser per 0.19 m (or less) of the graded profile, one metre of run per point
 	const W = 1.7, riser = 0.19;
+	const wearRun = name === 'east' ? EAST_STAIR_WEAR_RUN : 0;
 	const at = ( t ) => {
 
 		const i = clamp( Math.floor( t ), 0, pts.length - 2 ), f = clamp( t - i, 0, 1 );
@@ -1578,10 +1612,12 @@ function landing( ctx, name, L ) {
 		for ( let k = 1; k <= n; k ++ ) {
 
 			const ta = i - 1 + ( k - 1 ) / n, tb = i - 1 + k / n, y = y0 + dy * k / n;
-			wallBox( B, 'landingConcrete', - tb, - ta, y - 2.7, y - 0.018, - W / 2, W / 2, { ...concrete( 0.13 ), u0: 0 } );
+			const weathered = ta < wearRun;
+			const stepFinish = { ...concrete( .13 ), data: weathered ? [ .13, 9, y, -ta ] : [ .13, 6, ta, tb ] };
+			wallBox( B, 'landingConcrete', - tb, - ta, y - 2.7, y - 0.018, - W / 2, W / 2, { ...stepFinish, planarUV: weathered } );
 			// Small cast arris rather than a razor-thin luminous edge at each riser.
-			poly( B, 'landingConcrete', [ [ -tb, y, -W/2 ], [ -tb, y, W/2 ], [ -ta-0.018, y, W/2 ], [ -ta-0.018, y, -W/2 ] ], p => [ p[0], p[2] ], { ...concrete(.13), face: [0,1,0] } );
-			poly( B, 'landingConcrete', [ [ -ta-0.018, y, -W/2 ], [ -ta-0.018, y, W/2 ], [ -ta, y-0.018, W/2 ], [ -ta, y-0.018, -W/2 ] ], p => [ p[0], p[2] ], { ...concrete(.13), face: [1,1,0] } );
+			poly( B, 'landingConcrete', [ [ -tb, y, -W/2 ], [ -tb, y, W/2 ], [ -ta-0.018, y, W/2 ], [ -ta-0.018, y, -W/2 ] ], p => [ p[0], p[2] ], { ...stepFinish, face: [0,1,0] } );
+			poly( B, 'landingConcrete', [ [ -ta-0.018, y, -W/2 ], [ -ta-0.018, y, W/2 ], [ -ta, y-0.018, W/2 ], [ -ta, y-0.018, -W/2 ] ], p => [ p[0], p[2] ], { ...( weathered ? stepFinish : concrete( .13 ) ), face: [1,1,0] } );
 			colliders.addBox( B.toWorld( - ( ta + tb ) / 2, y - 0.3, 0 ), new Vector3( ( tb - ta ) / 2, 0.3, W / 2 ), ry, { walkable: true, solid: false, tag: 'steps' } );
 
 		}
@@ -1591,7 +1627,9 @@ function landing( ctx, name, L ) {
 	// Continuous concrete cheeks support iron sockets and tie the flight to rock.
 	for ( let t = 0; t < pts.length - 1; t ++ ) for ( const side of [ -1, 1 ] ) {
 		const z = side * ( W/2 + 0.19 );
-		B.beam( 'landingConcrete', [ -t, at(t)-0.16, z ], [ -t-1, at(t+1)-0.16, z ], 0.32, 0.38, concrete(.19) );
+		const y0 = at( t ) - .16, y1 = at( t + 1 ) - .16;
+		const finish = t < wearRun ? { ...concrete( .19 ), data: [ .19, 10, t, Math.hypot( 1, y1 - y0 ) ] } : concrete( .19 );
+		B.beam( 'landingConcrete', [ -t, y0, z ], [ -t-1, y1, z ], 0.32, 0.38, finish );
 	}
 	// Iron stanchions with flanged feet and collars, two restrained horizontal rails.
 	const end = pts.length - 1;
@@ -1602,13 +1640,18 @@ function landing( ctx, name, L ) {
 		for ( let i = 0; i < posts.length; i ++ ) {
 
 			const [ x, y, z ] = posts[ i ];
-			B.box( 'hard', x, y + 0.03, z, 0.15, 0.055, 0.15, iron );
-			B.cyl( 'hard', x, y + 0.055, z, .036, .045, .08, { segs: 8, ...iron } );
-			B.rod( 'hard', [ x, y - 0.25, z ], [ x, y + 1.0, z ], 0.022, 0.02, { segs: 5, ...iron } );
+			const seed = i * .327 + side * .17;
+			const weathered = -x < wearRun;
+			const shoe = weathered ? landingRailFinish( iron.tint, seed, LANDING_RAIL_WEAR.foot ) : iron;
+			const shaft = weathered ? landingRailFinish( iron.tint, seed, LANDING_RAIL_WEAR.post, y ) : iron;
+			B.box( 'hard', x, y + 0.03, z, 0.15, 0.055, 0.15, shoe );
+			B.cyl( 'hard', x, y + 0.055, z, .036, .045, .08, { segs: 8, ...shaft } );
+			B.rod( 'hard', [ x, y - 0.25, z ], [ x, y + 1.0, z ], 0.022, 0.02, { segs: 5, ...shaft } );
 			B.cyl( 'hard', x, y + .93, z, .029, .029, .04, { segs: 8, ...iron } );
 			if ( i === 0 ) continue;
 			const [ px, py, pz ] = posts[ i - 1 ];
-			B.rod( 'hard', [ px, py + 1.0, pz ], [ x, y + 1.0, z ], 0.02, 0.02, { segs: 5, ...iron } );
+			const grip = weathered ? landingRailFinish( iron.tint, seed, LANDING_RAIL_WEAR.grip, Math.hypot( x - px, y - py ) ) : iron;
+			B.rod( 'hard', [ px, py + 1.0, pz ], [ x, y + 1.0, z ], 0.02, 0.02, { segs: 5, ...grip } );
 			B.rod( 'hard', [ px, py + 0.5, pz ], [ x, y + 0.5, z ], 0.014, 0.014, { segs: 4, ...iron } );
 			colliders.addBox( B.toWorld( (px+x)/2, (py+y)/2+.55, zs ), new Vector3( Math.abs(x-px)/2+.025, .55, .035 ), ry, { tag: `landingRail-${name}` } );
 
@@ -2232,13 +2275,23 @@ export function assembleStation( village ) {
 
 }
 
-// a door's swing toward its target (open 0..1), its collider shut while it is mostly closed
+// A door's swing toward its target (open 0..1). The gallery keeps a solid moving
+// leaf; the other doors retain their opening blocker while mostly closed.
 export function updateDoor( d, dt ) {
 
 	const k = 1 - Math.exp( - dt * 3.5 );
 	d.open += ( d.target - d.open ) * k;
 	if ( Math.abs( d.target - d.open ) < 1e-3 ) d.open = d.target;
 	if ( d.obj ) d.obj.rotation.y = d.ry + d.open * d.swing;
-	d.block.solid = d.open < 0.35;
+	if ( d.leafCollision ) {
+		// Keep the same solid leaf throughout its swing. A vanished collider let
+		// players pass through the visible door once it was only a third open.
+		const angle = d.ry + d.open * d.swing;
+		const c = Math.cos( angle ), s = Math.sin( angle );
+		d.block.rotY = angle;
+		d.block.cos = c; d.block.sin = s;
+		d.block.center.set( d.hinge.x + c * d.width / 2, d.hinge.y + d.height / 2, d.hinge.z - s * d.width / 2 );
+		d.block.solid = true;
+	} else d.block.solid = d.open < 0.35;
 
 }

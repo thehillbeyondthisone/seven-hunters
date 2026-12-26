@@ -35,7 +35,7 @@ export class RevealMusic {
 			this.source.start( c.currentTime, ( cue.offset || 0 ) + playTime );
 		}
 		const envelope = Math.min( 1, cue.fadeIn > 0 ? playTime / cue.fadeIn : 1, cue.fadeOut > 0 ? ( this.end - elapsed ) / cue.fadeOut : 1 );
-		this.gain.gain.setTargetAtTime( cue.gain * Math.max( 0, envelope ), c.currentTime, 0.06 );
+		this.gain.gain.setTargetAtTime( s.debugMutedLayers?.has( 'music' ) ? 0 : cue.gain * Math.max( 0, envelope ), c.currentTime, 0.06 );
 	}
 
 	stop() {

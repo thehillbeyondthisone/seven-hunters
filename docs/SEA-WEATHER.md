@@ -17,28 +17,37 @@ cliff layer for comparison. The weather preview is desktop-only; `?vr` retains i
 
 - `CliffImpact.js` derives impact sites from the existing terrain, with explicit wall traces for
   the narrow landing geos. Windward shores receive greater energy than the lee side.
-- `CliffSurge.js` adds bounded run-up sheets, aerated water that spreads and drains, dense spray,
-  droplets and wind-drifted mist. Emission is limited to four nearby sites and 12 spray requests
-  per update. The surf-crash recording plays at the same impact, from its cliff position.
+- `CliffSurge.js` varies run-up height, spray, spindrift and impact sound with each wave in
+  a seven-wave set. Four nearby cliffs use up to 12 spray requests per update. Story mode
+  reserves up to two more for the closest landing within 250 m. That plume follows the
+  landing's own clock and wave height. Foam lingers near the channel walls as the water drains,
+  without changing the depth or current used for player movement.
 - `SeaWeatherState.js` authors and blends wind, sea energy, cloud cover, visibility and rain.
   The preview uses a fixed storm-capable FFT spectrum with smooth amplitude changes to avoid
   phase resets. The same wind feeds cloud drift, rain, particles and sound.
 - `SeaWeather.js` supplies wind-driven rain, exposed-material wetness, and shelter in the workroom,
   tower and lantern. Rain is omitted underwater and below the local terrain surface.
+- `StationWindows.js` places the inside glass at the sash dimensions used by the sunlight
+  simulation. A single instanced draw covers all twelve windows. The lantern's existing
+  panes use the same film. Rain reaches the windward glass first, then trickles down in
+  separate tracks. Beads linger as the weather clears. Cold edges retain mist between showers.
+- `WetBoots.js` darkens the boards by the yard door and transfers water from each wet step
+  to the floor. Up to ten marks fade in place. `WetSleeves.js` darkens the wool in rain and
+  lets drops fall from a visible cuff for the first few seconds back inside. These transient
+  effects clear on weather reset and never enter story saves.
 - The normal desktop night gains cliff surf at its existing sea state. Its clock, weather visibility,
   dialogue, objectives and saves retain their existing behaviour. Tidewater and VR omit this layer.
 
-These are authored visual and sound effects on the current reconstructed coast. Run-up is analytic,
-not a hydrodynamic solution or a recovered weather observation. This milestone does not stage the
-historical 110-foot event or add the later story climax. Existing terrain and station geometry are
-preserved.
+These authored effects use an analytic approximation of run-up on the reconstructed coast.
+The terrain and walkable collision surfaces remain unchanged.
 
 ## Verification
 
 `npm run test:weather` checks preview isolation, weather continuity, swell and drying memory,
 shelter, finite input handling, terrain-derived impact placement, windward exposure, bounded
-spray emission and shared sound/impact timing.
-`npm run test:weather-render` compiles and draws the cliff, rain and wet-material shaders on WebGPU.
+spray emission, bootprint drying and shared sound/impact timing.
+`npm run test:weather-render` draws the cliff, rain and wet-material shaders on WebGPU, checks
+pixels on wet and clear glass and on marked boards, and tests sleeve wetting and falling drops.
 `npm run shots:weather` renders four matched views in gale and settled conditions with strict
 WebGPU validation, then writes the review images and result JSON.
 `npm test` checks fishing regression, island/station geometry, the landing-to-walkway route,

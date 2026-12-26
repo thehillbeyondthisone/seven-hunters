@@ -1,0 +1,32 @@
+[
+  {
+    "id": "698991",
+    "user": "robindouglasjohnson",
+    "title": "Clockwork motor",
+    "url": "https://freesound.org/people/robindouglasjohnson/sounds/698991/",
+    "preview": "https://cdn.freesound.org/previews/698/698991_4452941-hq.ogg",
+    "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+    "licName": "Creative Commons 0",
+    "desc": "Whirr of a clock mechanism running out fast—the mechanism is broken so the gears spin much faster than they should. No ticking. I used it to create a sound effect for a model train set. Recorded in mono using a Tonor USB mic close to the mechanism. Edited to be smoothly loopable. No attribution required, but I'd be interested to know if you use it. Share and enjoy!",
+    "asset": "machine_gears.ogg",
+    "excerptStart": 8,
+    "duration": 12,
+    "rate": 0.7,
+    "processing": "mono; 70–3500 Hz; 300 ms loop crossfade; -23 LUFS / -3 dBTP"
+  },
+  {
+    "id": "854140",
+    "user": "Oldome",
+    "title": "Mechanical, ratchet, crank, tighten, small, clicking, slow, fast",
+    "url": "https://freesound.org/people/Oldome/sounds/854140/",
+    "preview": "https://cdn.freesound.org/previews/854/854140_12380230-hq.ogg",
+    "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+    "licName": "Creative Commons 0",
+    "desc": "Recorded at home with Zoom F6 and Rode NTG5 Shotgun.",
+    "asset": "machine_wind.ogg",
+    "excerptStart": 5,
+    "duration": 5,
+    "rate": 0.85,
+    "processing": "mono; 70–3500 Hz; 300 ms loop crossfade; -23 LUFS / -3 dBTP"
+  }
+]

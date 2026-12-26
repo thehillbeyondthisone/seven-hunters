@@ -4,7 +4,7 @@ export class WinterBirdCalls {
   constructor(ecology,random=Math.random){this.ecology=ecology;this.random=random;this.remaining=28;this.buffer=null;this.context=null;}
   update(dt,scape){
     const e=scape.env;
-    if(!scape.enabled||!scape.ctx||scape.ctx.state!=='running'||e.day<.35||e.u>.1||e.indoor>.45)return;
+    if(!scape.enabled||!scape.ctx||scape.ctx.state!=='running'||scape.debugMutedLayers?.has('birds')||e.day<.35||e.u>.1||e.indoor>.45)return;
     this.remaining-=dt;if(this.remaining>0)return;
     this.remaining=42+this.random()*55;
     const candidates=this.ecology.agents.filter(a=>a.visible&&Math.hypot(a.P.pos[0]-e.lx,a.P.pos[2]-e.lz)<145);

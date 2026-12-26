@@ -70,6 +70,7 @@ export class Environment {
 		this.sh = [ new StorageBuffer( { label: 'envSH_A', count: 9, type: 'vec4f', data: defaultSH() } ), new StorageBuffer( { label: 'envSH_B', count: 9, type: 'vec4f' } ) ];
 
 		this.lastSun = new Vector3( 0, - 2, 0 );
+		this.lastOvercast = this.prevOvercast = 0; // at the last refresh, on the last frame
 		this.timer = 0;
 		this.interval = 3;
 		this.step = - 1; // progress of the refresh under way (-1: idle)
@@ -284,14 +285,17 @@ fn hookEnvDiffuse( N: vec3f ) -> vec3f {
 	update( dt, force = false ) {
 
 		this.timer -= dt;
-		const sun = this.sky.atmosphere.sunDir.value;
+		const sun = this.sky.atmosphere.sunDir.value, overcast = this.sky.atmosphere.greyness || 0;
+		const cut = Math.abs( overcast - this.prevOvercast ) > 0.3;
+		this.prevOvercast = overcast;
 
 		// first use (or forced): the whole refresh at once
-		if ( force || ! this.primed ) {
+		// (or the weather was cut: a load or a skipped hour)
+		if ( force || ! this.primed || cut ) {
 
 			this.primed = true;
 			this.timer = this.interval;
-			this.lastSun.copy( sun );
+			this.lastSun.copy( sun ); this.lastOvercast = overcast;
 			for ( const s of this.steps ) s();
 			this.step = - 1;
 			return;
@@ -300,10 +304,10 @@ fn hookEnvDiffuse( N: vec3f ) -> vec3f {
 
 		if ( this.step < 0 ) {
 
-			const moved = sun.angleTo( this.lastSun ) > 0.004;
+			const moved = sun.angleTo( this.lastSun ) > 0.004 || Math.abs( overcast - this.lastOvercast ) > 0.02;
 			if ( ! moved && this.timer > 0 ) return;
 			this.timer = this.interval;
-			this.lastSun.copy( sun );
+			this.lastSun.copy( sun ); this.lastOvercast = overcast;
 			this.step = 0;
 
 		}

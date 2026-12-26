@@ -49,9 +49,9 @@ const galleryDoor = () => marker( v( Math.cos( TOWER.galleryDoor ) * 2.28, TOWER
 function stair( p, up ) {
 
 	const T = TOWER, H = T.hatch;
-	if ( up ) return marker( v( Math.cos( T.start + .18 ) * 1.35, T.floor + 1, Math.sin( T.start + .18 ) * 1.35 ), 'Take the stairs up · E', 'towerUp' );
+	if ( up ) return marker( v( Math.cos( T.start + .18 ) * 1.35, T.floor + 1, Math.sin( T.start + .18 ) * 1.35 ), 'Lantern stair', 'towerUp' );
 	return marker( v( Math.cos( H.angle ) * H.r - Math.sin( H.angle ) * ( H.run + .15 ), T.deck + 1.1,
-		Math.sin( H.angle ) * H.r + Math.cos( H.angle ) * ( H.run + .15 ) ), 'Take the stairs down · E', 'towerDown' );
+		Math.sin( H.angle ) * H.r + Math.cos( H.angle ) * ( H.run + .15 ) ), 'Stairs to the keepers’ room', 'towerDown' );
 
 }
 
@@ -123,14 +123,19 @@ export function routeGuidance( p, target, zone ) {
 
 }
 
-// An equipment reminder alongside the current duty, so urgent winding or
-// weather work cannot hide the lantern before the player has collected it.
+// Offer the lantern only after the player has entered the station. It takes
+// the current waypoint's place, rather than competing with it through walls.
 export function lanternPickupGuidance( s ) {
 
 	if ( [ 'intro', 'crossing', 'end' ].includes( s.beat ) || s.hand?.carried || ! s.hand?.rest || s.signal || s.tel > .3 || s.paused || s.ui.open || s.app.freeCam || s.app.devMenu?.open || s.app.ui?.ui?.photoMode || s.app.settings.guidance === false || s.app.keeperSafety?.active && s.app.keeperSafety.state !== 'normal' ) return null;
+	const p = s.app.player.position;
+	const inside = room => p.x > room.x0 && p.x < room.x1 && p.z > room.z0 && p.z < room.z1;
+	const indoors = inside( ROOM ) || inside( KITCHEN ) || inside( BERTH ) || Math.hypot( p.x, p.z ) < TOWER.rIn
+		|| p.x > -21.4 && p.x < -9.3 && p.z > -1.2 && p.z < 5.4;
+	if ( ! indoors || Math.abs( p.y - TOWER.floor ) > .65 ) return null;
 	const at = s.hand.rest.position.clone(); at.y += .2;
-	if ( s.app.player.position.distanceTo( at ) > 35 ) return null;
-	return { at, id: 'handLamp', label: 'Take the storm lantern · E', pingEvery: 6000, labelAlways: true };
+	if ( p.distanceTo( at ) > 35 ) return null;
+	return routeGuidance( p, { at, id: 'handLamp', label: 'Take the storm lantern · E', labelAlways: true }, 'room' );
 
 }
 
@@ -144,6 +149,8 @@ export function storyGuidance( story ) {
 	if ( s.returningLight?.active ) return s.returningLight.guidance();
 	if ( s.morning?.enabled ) return s.morning.guidance();
 	if ( s.next?.active ) return s.next.guidance();
+	const lantern = lanternPickupGuidance( s );
+	if ( lantern ) return lantern;
 	const firstWatch = s.firstWatch?.guidance();
 	if ( firstWatch ) return firstWatch;
 	const keeper = s.keeper?.guidance();

@@ -1,7 +1,8 @@
-import { Group, Matrix4, Vector3, Quaternion } from '../engine/index.js';
+import { Group, Matrix4, Vector3, Quaternion, MathUtils } from '../engine/index.js';
 import { craftMesh, handMesh } from '../world/flannan/KeeperCraft.js';
 import { KEEPER_HAND_POSES } from '../world/flannan/KeeperHandPosesModel.js';
 import { TOWER } from '../world/flannan/Station.js';
+import { KeeperReach, moveTelescope } from './KeeperReach.js';
 
 const UP=new Vector3(0,1,0),Y=new Vector3(0,1,0);
 const Q=new Quaternion(),target=new Vector3(),elbow=new Vector3();
@@ -12,12 +13,13 @@ const CONTACT=KEEPER_HAND_POSES.attachments,POSES=KEEPER_HAND_POSES.poses,look=n
 // nearby equipment. They are suppressed for photographs, reading and XR.
 export class KeeperHands {
  constructor(app) {
-  this.app=app;this.group=new Group();this.group.name='keeper-first-person-hands';
+  this.enabled=false;this.app=app;this.group=new Group();this.group.name='keeper-first-person-hands';
   app.scene.add(this.group);this.mode='hidden';this.time=0;this._equipmentMode='hidden';this._equipT=0;this._windT=0;
+  this.limbs=new Group();this.group.add(this.limbs);
   this.hands=[-1,1].map(side=>{
-   const group=new Group(),mesh=handMesh('grip','near',side<0),sleeve=craftMesh('keeperForearm');
+   const group=new Group(),mesh=handMesh('grip','near',side<0),sleeve=craftMesh('keeperForearm'),upperSleeve=craftMesh('keeperForearm');
    group.add(mesh);group.name=side<0?'keeper-left-hand':'keeper-right-hand';
-   sleeve.castShadow=false;this.group.add(group,sleeve);return{side,group,mesh,sleeve,pose:'grip'};
+   sleeve.castShadow=upperSleeve.castShadow=false;this.limbs.add(group,sleeve,upperSleeve);return{side,group,mesh,sleeve,upperSleeve,pose:'grip'};
   });
   this.camera=new Group();this.camera.name='held-brownie';this.camera.rotation.y=CONTACT.camera.rotationY;
   this.camera.add(craftMesh('brownie'));
@@ -25,12 +27,28 @@ export class KeeperHands {
   this.shutter=craftMesh('brownieShutter');this.shutter.position.fromArray(CONTACT.camera.shutter);this.camera.add(this.shutter);
   this.cameraRoot=new Group();this.cameraRoot.add(this.camera);this.group.add(this.cameraRoot);
   this.crankContact=new Group();this.crankContact.name='authored-winding-handle-contact';this.group.add(this.crankContact);
+  this.reach=new KeeperReach(this);
   this.hide();
  }
  hide() {
   this.mode='hidden';this.group.visible=false;
-  for(const h of this.hands){h.group.visible=false;h.sleeve.visible=false;}
+  for(const h of this.hands){h.group.visible=false;h.sleeve.visible=false;h.upperSleeve.visible=false;}
   this.cameraRoot.visible=false;
+  if(this.scope)this.scope.visible=false;
+ }
+ reachDoor(door) {
+  this.reach.doorUse(door);
+ }
+ grip(index,at,rotation,elbowGuide=null) {
+  const h=this.hands[index];
+  if(h.pose!=='crankGrip'){h.mesh.geometry=handMesh('crankGrip','near',index===0).geometry;h.pose='crankGrip';}
+  h.group.visible=h.sleeve.visible=true;
+  h.group.position.copy(at);
+  h.group.quaternion.copy(rotation);
+  const wrist=h.sleeve.position.fromArray(POSES.crankGrip.wrist);
+  wrist.x*=h.side;
+  wrist.applyQuaternion(rotation).add(at);
+  this.windingArm(index,elbowGuide);
  }
  place(index,grip,quaternion,pose='grip') {
   const h=this.hands[index],cam=this.app.camera;
@@ -64,6 +82,38 @@ export class KeeperHands {
   const delta=elbow.sub(h.sleeve.position);h.sleeve.quaternion.setFromUnitVectors(UP,delta.clone().normalize());
   h.sleeve.scale.y=Math.min(CONTACT.forearm.maxPresentationReach,delta.length())/CONTACT.forearm.length;
  }
+ windingArm(index,elbowGuide=null) {
+  const h=this.hands[index],cam=this.app.camera,wrist=h.sleeve.position;
+  // A shoulder follows the keeper's body heading, not the camera's downward
+  // pitch. Solve two bounded bones instead of stretching one cuff to the eye.
+  const forward=new Vector3(0,0,-1).applyQuaternion(cam.quaternion);forward.y=0;
+  if(forward.lengthSq()<1e-8)forward.set(0,0,-1);else forward.normalize();
+  const right=new Vector3().crossVectors(forward,UP);
+  const shoulder=cam.position.clone().addScaledVector(right,h.side*.24).addScaledVector(forward,.10).addScaledVector(UP,-.48);
+  const axis=wrist.clone().sub(shoulder),distance=axis.length(),fore=.32,upper=.36;
+  h.armReach=distance;
+  if(distance>1.2||distance<.02){h.group.visible=h.sleeve.visible=false;return;}
+  axis.normalize();
+  // Lean the implied torso toward the work at the edge of the interaction's
+  // reach. The visible forearm retains its length and bends at the elbow;
+  // the upper sleeve's camera continuation is placed separately below.
+  if(distance>fore+upper-.01)shoulder.addScaledVector(axis,distance-(fore+upper-.01));
+  const span=wrist.distanceTo(shoulder),along=(upper*upper-fore*fore+span*span)/(2*span);
+  const bend=right.clone().multiplyScalar(h.side*.7).addScaledVector(UP,-1);
+  bend.addScaledVector(axis,-bend.dot(axis)).normalize();
+  elbow.copy(shoulder).addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(Math.max(0,upper*upper-along*along)));
+  // Keep the forearm inside a narrow reveal as the leaf swings. Project the
+  // guide onto the same 32 cm reach sphere, preserving the wrist contact.
+  if(elbowGuide)elbow.subVectors(elbowGuide,wrist).setLength(fore).add(wrist);
+  const foreDirection=elbow.clone().sub(wrist).normalize();
+  h.sleeve.quaternion.setFromUnitVectors(UP,foreDirection);h.sleeve.scale.set(1,fore/CONTACT.forearm.length,1);
+  h.upperSleeve.visible=true;h.upperSleeve.position.copy(elbow);
+  // Continue the upper sleeve out of the first-person view. Its closed shoulder
+  // end must stay behind the eye; showing that cap makes the arm look severed.
+  const exit=new Vector3(h.side*(elbowGuide ? .18 : .32),-.55,.06).applyQuaternion(cam.quaternion).add(cam.position).sub(elbow);
+  h.upperSleeve.quaternion.setFromUnitVectors(UP,exit.clone().normalize());
+  h.upperSleeve.scale.set(1.45,exit.length()/CONTACT.forearm.length,1.45);
+ }
  equipment(dt,mode) {
   if(this._equipmentMode!==mode){this._equipmentMode=mode;this._equipT=0;}
   this._equipT=Math.min(1,this._equipT+Math.max(0,dt)/CONTACT.transitionSeconds);
@@ -77,15 +127,21 @@ export class KeeperHands {
  update(dt) {
   this.time+=Math.max(0,dt);this.hide();
   const a=this.app,s=a.story,c=a.camera,H=a.handLamp;
+  const gestures=a.settings?.cameraBob!==false;
+  const scope=gestures&&s?.hasTelescope&&s?.moving?.telescope&&s._scopeMask>.015&&s._scopeMask<.87;
   const blocked=a.isVRPreview||a.freeCam||a.ui?.ui?.photoMode||a.mobile?.paused||a.devMenu?.open||
-   s?.aboard||s?.ui.open||s?.signal||s?.tel>.3||s?.cinematic||s?.keeper?.cinematic||s?.cutsceneReview?.active||s?.towerTravel?.active||
+   s?.aboard||s?.ui.open||s?.signal||(s?.tel>.3&&!scope)||s?.cinematic||s?.keeper?.cinematic||s?.cutsceneReview?.active||s?.towerTravel?.active||
    s?.photography?.capturing||a.devArmory?.canUse()||a.playground?.canUse();
-  if(blocked){this._equipmentMode='hidden';return;}
-  this.group.visible=true;
+  if(blocked){this.reach.reset();this._equipmentMode='hidden';return;}
+  this.group.visible=true;this.limbs.visible=this.enabled;
   const morning=s?.morning,models=morning?.enabled?morning.models:null;
   const action=morning?.motion?.action,current=s?.interact.current;
   const held=a.input?.down('KeyE');
-  if(s?.photography?.equipped) {
+  if(scope) {
+   this.mode='telescope';this._equipmentMode='hidden';
+   if(H?.carried)H.group.visible=false;
+   moveTelescope(this,s.moving.telescope,s._scopeMask);
+  } else if(s?.photography?.equipped) {
    this.mode='camera';this.cameraRoot.visible=true;
    if(H)H.group.visible=false;
    const continuing=this._equipmentMode==='camera',drop=this.equipment(dt,'camera'),braced=!!(s.photography.tutorialPending&&s.photography.tutorial?.braced&&s.photography.atChairTable);
@@ -108,13 +164,28 @@ export class KeeperHands {
    }else{this.cameraRoot.position.copy(wantedPosition);this.cameraRoot.quaternion.copy(wantedRotation);}
    this._wasBraced=braced;
    const wind=held&&current?.id==='filmWind';
-   this._windT=wind?this._windT+Math.max(0,dt):0;
-   this.key.rotation.x=wind?Math.sin(this._windT/CONTACT.camera.windSeconds*Math.PI*2)*CONTACT.camera.windAngle:0;
-   const shutter=held&&current?.id.startsWith('photo-')&&current.id!=='photo-brace';
-   this.shutter.position.y=CONTACT.camera.shutter[1]-(shutter?CONTACT.camera.shutterTravel:0);
+   const shutter=held&&current?.id?.startsWith('photo-')&&current.id!=='photo-brace';
+   // Five short finger strokes advance the two-sided key by a half turn.
+   // The wrist returns between strokes while the key holds its new angle.
+   this._windT=wind?(Number.isFinite(s.interact.held)?s.interact.held:this._windT+Math.max(0,dt)):0;
+   const strokes=5*Math.min(1,this._windT/(current?.hold||1.2));
+   const done=Math.floor(strokes),phase=strokes-done;
+   const forward=MathUtils.smoothstep(phase,0,.67),back=MathUtils.smoothstep(phase,.67,1);
+   const wristTurn=(forward-back)*CONTACT.camera.windAngle;
+   if(wind)this.key.rotation.x=(done+forward)*Math.PI/5;
+   else {
+    // Return to the nearest equivalent orientation on a cancelled hold.
+    const turn=this.key.rotation.x;
+    this.key.rotation.x=(turn-Math.round(turn/Math.PI)*Math.PI)*Math.max(0,1-dt*14);
+   }
+   // Settle the finger on the lever first. The final 160 ms actually
+   // depress it, even on the much longer supported chair exposure.
+   const remaining=(current?.hold||0)-(s.interact.held||0);
+   const press=shutter?1-MathUtils.smoothstep(remaining,.025,.185):0;
+   this.shutter.position.y=CONTACT.camera.shutter[1]-press*CONTACT.camera.shutterTravel;
    this.cameraRoot.updateMatrixWorld(true);
-   this.authored(0,this.camera,shutter?'cameraLeftShutter':'cameraLeft');
-   this.authored(1,this.camera,wind?'cameraRightWind':'cameraRight',wind?{pivot:CONTACT.camera.key,turn:this.key.rotation.x}:{});
+   this.authored(0,this.camera,shutter?'cameraLeftShutter':'cameraLeft',shutter?{pivot:CONTACT.camera.shutter,turn:(1-press)*.054}:{});
+   this.authored(1,this.camera,wind?'cameraRightWind':'cameraRight',wind?{pivot:CONTACT.camera.key,turn:wristTurn}:{});
   } else if(models&&(action||morning.state.canPlace==='carried'||morning.state.kitPlace==='carried')) {
    this.mode=action||'supplies';
    if(action==='glass'||action==='housing'||action==='familiar'||action==='wick') {
@@ -141,9 +212,16 @@ export class KeeperHands {
    // the wrist through a full revolution with the forged arm.
    (CONTACT.crank.freeSpinningGrip&&crank.parent?crank.parent:crank).getWorldQuaternion(Q);
    this.crankContact.quaternion.copy(Q).multiply(new Quaternion().fromArray(CONTACT.crank.quaternion));
-   this.crankContact.updateMatrixWorld(true);this.authored(1,this.crankContact,'crankGrip');if(H)H.group.visible=false;
-  } else if(H?.carried&&H.group.visible) {
-   this.mode='lantern';this.equipment(dt,'lantern');this.authored(1,H.group,'lanternBail');
-  } else {this.hide();this._equipmentMode='hidden';}
+   this.crankContact.updateMatrixWorld(true);this.authored(1,this.crankContact,'crankGrip');this.windingArm(1);if(H)H.group.visible=false;
+  } else {
+   if(H?.carried&&H.group.visible) {
+    this.mode='lantern';this.equipment(dt,'lantern');this.authored(1,H.group,'lanternBail');
+    if(H._pickup)this.windingArm(1);
+   } else this._equipmentMode='hidden';
+   if(gestures)this.reach.update(dt);else this.reach.reset();
+   if(this.mode==='hidden')this.hide();
+   return;
+  }
+  this.reach.reset();
  }
 }

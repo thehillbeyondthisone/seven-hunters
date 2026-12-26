@@ -9,9 +9,9 @@ export const BROWNIE_PAPER = {
 		'Mary had the shop load a roll before you left. Six square pictures. After each exposure the film must be wound to the next number in the little red window at the back. Keep the back shut until the roll is finished.',
 		'Begin with the place where you sit, as Mary asked. In the later daylight photography watch, rest the box securely, frame the chair and make a supported time exposure. The shutter guide will lead each step. Afterwards the remaining views are yours.',
 		'You cannot see what you have taken. The film will have to go ashore to be developed when the relief comes.',
-		'Her note is folded under the box: “Bring me a picture of the place where you sit. Then I shall know where to put you when I think of you.”',
+		'Her note is folded beside the journal: “Bring me a picture of the place where you sit. Then I shall know where to put you when I think of you.”',
 	],
-	provenance: 'Walter, Mary, her gift and this note are fiction. The prop represents the original 1900 Brownie, with approximate dimensions and controls. The museum documents its February 1900 introduction, card-and-wood box, optional finder and six 2¼-inch square negatives on 117 roll film. The camera can be taken after unpacking and used in daylight. The prints are developed after Walter goes ashore.',
+	provenance: 'Walter, Mary, her gift and this note are fiction. The prop represents the original 1900 Brownie, with approximate dimensions and controls. The museum documents its February 1900 introduction, card-and-wood box, optional finder and six 2¼-inch square negatives on 117 roll film. The camera is taken while unpacking and used in daylight. The prints are developed after Walter goes ashore.',
 	sources: [
 		{ label: 'Eastman Kodak: Brownie instructions, January 1900, printed pages 13–17 (time exposures indoors)', url: 'https://manuals.plus/m/ad159776d5786e3094c8bdc6c3c72eeabcd3de73de75beb3e8b1b8069ac8fd0a_optim.pdf' },
 		{ label: 'National Science and Media Museum · the original Brownie', url: 'https://blog.scienceandmediamuseum.org.uk/a-z-photography-collection-b-is-for-brownie/' },
@@ -25,9 +25,9 @@ const LINES = [
 	{ from: 'Your bag', text: 'Salt in the buckles. You work them loose and fold back the canvas. The things inside still smell faintly of home.' },
 	{ from: 'The blue stockings', text: 'Mary was right about the heels. You lay the shirt and stockings over the empty chair to dry. A small parcel is tucked against the side of the bag.' },
 	{ from: 'A Brownie', text: 'A little black box, with a lens no bigger than a shirt button. Mary had it loaded at the shop. One roll. Six pictures to bring home.' },
-	{ from: 'Mary’s note', text: '“Bring me a picture of the place where you sit. Then I shall know where to put you when I think of you.” You set the Brownie beside the journal.' },
+	{ from: 'Mary’s note', text: '“Bring me a picture of the place where you sit. Then I shall know where to put you when I think of you.” You tuck the Brownie safely away.' },
 ];
-const ACTIONS = [ 'Unbuckle your bag', 'Lay out the shirt and stockings', 'Unwrap the small parcel', 'Set the Brownie on the desk', 'Examine the Brownie and Mary’s note' ];
+const ACTIONS = [ 'Unbuckle your bag', 'Lay out the shirt and stockings', 'Unwrap the small parcel', 'Take the Brownie from the bag', 'Read Mary’s note beside the journal' ];
 
 // A short, player-led pause between the first lighting and the watch. Each E
 // advances one physical action. Progress and the current thought live in flags.
@@ -59,8 +59,8 @@ export class Unpacking {
 		I.add( { id: 'brownieParcel', at: () => this.s.station.parts.unpacking?.parcel || ROOM.bag, size: .16, reach: 1.8,
 			when: () => this.stage === 3, text: ACTIONS[ 3 ], use: () => this.advance() } );
 		I.add( { id: 'brownie', at: () => this.s.station.parts.unpacking?.desk || ROOM.letter, size: .1, reach: 1.8,
-			when: () => this.stage === 4 && ! this.s.flags.photography?.taken,
-			text: () => this.state?.examined ? 'Take the Brownie · one roll, six pictures' : 'Examine the Brownie and Mary’s note',
+			when: () => this.stage === 4 && ( ! this.state.examined || ! this.s.flags.photography?.taken ),
+			text: () => this.state?.examined ? 'Take the Brownie · one roll, six pictures' : ACTIONS[ 4 ],
 			use: () => this.state?.examined ? this.s.photography.take() : this.examine() } );
 		this.sync();
 	}
@@ -73,6 +73,7 @@ export class Unpacking {
 	advance() {
 		const s = this.s;
 		if ( ! this.state || this.stage >= 4 || ! this.ready || s.paused || s.ui.open || s.app.mobile?.paused || s.app.devMenu?.open || s.app.freeCam || s.app.ui?.ui?.photoMode || globalThis.document?.hidden ) return;
+		if ( this.stage === 3 ) s.photography.state.taken = true;
 		this.state.stage = this.stage + 1;
 		this.state.lineRemaining = 16;
 		this.sync(); s.save();
@@ -81,7 +82,7 @@ export class Unpacking {
 		if ( this.stage !== 4 ) return;
 		this.state.lineRemaining = 0;
 		await this.s.ui.read( BROWNIE_PAPER );
-		this.state.examined = true; this.s.toast( 'The Brownie can be taken from the desk. One roll, six pictures in daylight.', 6000 ); this.s.save();
+		this.state.examined = true; this.s.toast( 'One roll, six pictures in daylight.', 6000 ); this.s.save();
 	}
 	sync() {
 		const objects = this.s.moving.unpacking;
@@ -103,7 +104,7 @@ export class Unpacking {
 		const at = typeof it.at === 'function' ? it.at() : it.at;
 		const selected = this.s.interact.current?.id === id;
 		const distant = this.s.app.camera.position.distanceTo( at ) > it.reach + it.size;
-		const name = id === 'bag' ? 'your bag' : id === 'brownieParcel' ? 'the small parcel' : 'the Brownie on the desk';
+		const name = id === 'bag' ? 'your bag' : id === 'brownieParcel' ? 'the small parcel' : 'Mary’s note on the desk';
 		return { at, label: selected ? ACTIONS[ this.stage ] : distant ? `Move closer to ${ name }` : `Look at ${ name }`, id };
 	}
 	update( dt, { blocked = false } = {} ) {

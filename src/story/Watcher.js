@@ -154,6 +154,10 @@ export class Watcher {
 	// wording, advances a branch, or charges its minutes until every letter is sent.
 	get manualReply() { return this.state === 'replying' && !! this._manual; }
 
+	// Resume a chosen reply saved by the retired first-contact lesson, without
+	// choosing it again or charging its watch minutes twice.
+	resumeAutomaticReply() { this._manual = null; }
+
 	get manualChunk() {
 		if ( ! this.manualReply ) return null;
 		const chunks = [ ...String( this._sent.wire || this._sent.text ).toUpperCase() ]
@@ -225,7 +229,7 @@ export class Watcher {
 
 	// dt real seconds; watched: her lamp is in view and visible. A single hurry
 	// request finishes only this transmission; choices and the next message wait.
-	update( dt, { watched = false, hurry = false } = {} ) {
+	update( dt, { watched = false, hurry = false, conversation = false } = {} ) {
 
 		const u = dt / UNIT;
 		switch ( this.state ) {
@@ -249,9 +253,17 @@ export class Watcher {
 				const pace = this.familiar ? 1.8 : 1;
 				this._t += u * pace;
 				this.lamp = this._on( this._t % this._m.length ) ? 1 : 0;
-				if ( watched ) this._read = hurry ? this._m.length : Math.min( this._m.length, this._read + u * pace );
+				const seconds = Math.max( 2.5, Math.min( 7, 1 + this.node.her.split( /\s+/ ).length * 0.28 ) );
+				const reading = conversation ? dt * this._m.length / seconds : u * pace;
+				if ( watched ) this._read = hurry ? this._m.length : Math.min( this._m.length, this._read + reading );
 				this.wireText = this._m.letters.filter( ( [ , te ] ) => te <= this._read ).map( ( [ c ] ) => c ).join( '' );
 				this.text = this.node.wire && this._read >= this._m.length ? this.node.her : this.wireText;
+				if ( conversation && this._read < this._m.length ) {
+					// Read the keeper's meaning, including station-code shorthand.
+					// The wire representation continues to drive only the real flashes.
+					const words = this.node.her.split( /\s+/ );
+					this.text = words.slice( 0, Math.floor( words.length * this._read / this._m.length ) ).join( ' ' );
+				}
 				if ( this._read >= this._m.length ) {
 
 					this.log.push( { from: 'her', text: this.node.her } );
@@ -277,7 +289,7 @@ export class Watcher {
 				// your lamp sends; she is dark while she reads it
 				this.lamp = 0;
 				if ( this.manualReply ) break;
-				this._t = hurry ? this._m.length : this._t + u * 3; // you send quickly, in the clock's skip
+				this._t = hurry ? this._m.length : this._t + ( conversation ? dt * this._m.length / 2 : u * 3 );
 				if ( this._t >= this._m.length ) {
 
 					if ( this.onSent ) this.onSent( this._sent.text, this._sent.minutes );

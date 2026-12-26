@@ -4,6 +4,14 @@
 // momentary loudness; sprites: each slice's maximum momentary loudness) - the mixer turns its target
 // levels into gains with it.
 export const BANK = {
+	window_rain: { file: 'window_rain.ogg', loop: true, lufs: -23 },
+	stove_coals: { file: 'stove_coals.ogg', loop: true, lufs: -25.3 },
+	door_catch: { file: 'door_catch.ogg', slices: [ [ 0, .8 ], [ .88, 1.14 ] ], lufs: [ -24.7, -18.8 ] },
+	match_strike: { file: 'match_strike.ogg', slices: [ [ 0, .44 ] ], lufs: [ -23.6 ] },
+	camera_action: { file: 'camera_action.ogg', slices: [ [ 0, .44 ], [ .52, .62 ] ], lufs: [ -24.4, -27 ] },
+	coat: { file: 'coat.ogg', slices: [ [ 0, .69 ], [ .77, .48 ], [ 1.33, .5 ], [ 1.91, .54 ], [ 2.53, .62 ], [ 3.23, .48 ] ], lufs: [ -25.5, -23, -13.5, -19.6, -18, -13.9 ] },
+	machine_gears: { file: 'machine_gears.ogg', loop: true, lufs: -23 },
+	machine_wind: { file: 'machine_wind.ogg', loop: true, lufs: -23 },
 	arrival_stroke: {"file":"arrival_stroke.ogg","slices":[[0,1.65],[1.73,1.65],[3.46,1.65],[5.19,1.65],[6.92,1.65],[8.65,1.65]],"lufs":[-20.9,-22.4,-21.2,-25.7,-24.3,-19.9]},
 	arrival_creak: {"file":"arrival_creak.ogg","slices":[[0,0.97],[1.05,1.16],[2.29,1.57]],"lufs":[-27.3,-26.1,-16.7]},
 	arrival_water: { file: 'pier_lap.ogg', loop: true, lufs: -30.7 },

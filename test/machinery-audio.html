@@ -1,0 +1,65 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Machinery audio verification</title></head><body><script type="module">
+import { SoundScape } from '../src/audio/SoundScape.js';
+import { StationSound } from '../src/audio/StationSound.js';
+import { stationAcoustics } from '../src/world/flannan/StationAcoustics.js';
+import { TOWER as T } from '../src/world/flannan/Station.js';
+import { KITCHEN } from '../src/world/flannan/NextRooms.js';
+import { BANK } from '../src/audio/soundBank.js';
+// App's station builder supplies this attachment during normal startup.
+T.crankAngle=T.hatch.angle+1.05;
+T.crank={x:Math.cos(T.crankAngle)*.7,y:T.deck+1,z:Math.sin(T.crankAngle)*.7};
+const files=await Promise.all(['machine_gears','machine_wind'].map(async name=>[name,await (await fetch('/audio/'+name+'.ogg')).arrayBuffer()]));
+window.renderMachinery=async({offset=[0,0,1],forward=[0,0,-1],speed=1,wind=false,mute=false,gallery=0,position=null,unobstructed=false}={})=>{
+ const c=new OfflineAudioContext(2,48000*3,48000),s=new SoundScape({flannan:true});s.ctx=c;
+ Object.defineProperty(s,'enabled',{get:()=>true});s._build();s.master.gain.setValueAtTime(1,0);
+ for(const [name,bytes]of files)s._buffers.set(name,await c.decodeAudioData(bytes.slice(0)));
+ if(mute)s.debugMutedLayers.add('machinery');
+ const p=position||{x:T.crank.x+offset[0],y:T.crank.y+offset[1],z:T.crank.z+offset[2]};
+ s._readState({listener:{position:p,forward:{x:forward[0],y:forward[1],z:forward[2]},up:{x:0,y:1,z:0}}});s._placeListener();
+ const st=new StationSound(s,{tower:T});st.ratchet(wind);
+ st.update(.016,{...stationAcoustics(p,0,gallery),...(unobstructed?{machineAudibility:1,machineCutoff:6000}:{}),listener:p,lensSpeed:speed,lampGlow:0,cliffSynced:true,wind:0,windGust:0});
+ // Isolate machinery from the independently synthesized glazing/rain beds.
+ st.whistleGain.gain.cancelScheduledValues(0);st.whistleGain.gain.value=0;
+ const audio=await c.startRendering(),rms=[];let peak=0;
+ for(let ch=0;ch<2;ch++){const x=audio.getChannelData(ch);let sum=0;for(let i=48000;i<x.length;i++){sum+=x[i]*x[i];peak=Math.max(peak,Math.abs(x[i]));}rms.push(Math.sqrt(sum/(x.length-48000)));}
+ return {rms,power:rms[0]**2+rms[1]**2,peak,loops:st.recordedLoops.size,durations:[...s._buffers.values()].map(b=>b.duration),panner:st.machine.panningModel};
+};
+
+const ambience = [ 'window_rain', 'stove_coals', 'door_catch', 'coat', 'match_strike', 'bail_click', 'step_wood', 'step_wetsand', 'camera_action' ];
+const clips = await Promise.all( ambience.map( async key => [ key, await ( await fetch( '/audio/' + BANK[ key ].file ) ).arrayBuffer() ] ) );
+KITCHEN.stove = { x: -4.12, y: T.floor + .45, z: 7.6 };
+window.renderInterior = async ( { rain = 0, west = true, fire = false, banked = false, silent = false, action = '' } = {} ) => {
+	const ctx = new OfflineAudioContext( 2, 48000 * 2, 48000 );
+	const s = new SoundScape( { flannan: true } );
+	s.ctx = ctx;
+	Object.defineProperty( s, 'enabled', { get: () => true } );
+	s._build();
+	s.master.gain.setValueAtTime( 1, 0 );
+	for ( const [ name, data ] of clips ) {
+		const buffer = await ctx.decodeAudioData( data.slice( 0 ) );
+		if ( buffer.numberOfChannels !== 1 || BANK[ name ].slices?.some( ( [ start, len ] ) => start + len > buffer.duration + .002 ) )
+			throw Error( 'Invalid recording ' + name );
+		s._buffers.set( name, buffer );
+	}
+	const p = rain ? { x: -20.7, y: T.floor + 1.62, z: .4 } : { x: -3.4, y: T.floor + 1.62, z: 7.6 };
+	s._readState( { listener: { position: p, forward: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 } } } );
+	s._placeListener();
+	if ( silent ) for ( const layer of [ 'rain', 'interior', 'foley' ] ) s.debugMutedLayers.add( layer );
+	const st = new StationSound( s, { tower: T } );
+	const state = { ...stationAcoustics( p ), listener: p, lampGlow: 0, lensSpeed: 0, cliffSynced: true, rain, wind: 14,
+		windDir: { x: west ? 1 : -1, y: 0 }, windGust: .7, fireLit: fire, banked };
+	st.update( .016, state );
+	if ( action === 'door' ) st.door( 'house', true, p );
+	if ( action === 'match' ) st.handLamp( true, p );
+	if ( action === 'pickup' ) st.update( .016, { ...state, carrying: true } );
+	if ( action === 'shutter' || action === 'wind' ) st.brownie( action );
+	if ( action === 'steps' ) { st.interior.wetBoots = 1; s.footstep( 'wood' ); }
+	const buffer = await ctx.startRendering();
+	let power = 0, peak = 0;
+	for ( let ch = 0; ch < 2; ch ++ ) {
+		for ( const x of buffer.getChannelData( ch ) ) { power += x * x; peak = Math.max( peak, Math.abs( x ) ); }
+	}
+	return { power: power / buffer.length, peak, sources: Object.keys( s._last ), cameraSlice: s._last.camera_action };
+};
+window.audioReady=true;
+</script></body></html>

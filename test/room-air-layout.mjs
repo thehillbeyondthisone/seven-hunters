@@ -20,20 +20,23 @@ for ( const [ i, bounds ] of [ ROOM, KITCHEN, BERTH, ...BEDROOMS ].entries() ) {
 // checking only duplicated aperture numbers. No renderer or GPU is needed.
 const boxes = [], parts = [];
 const B = {
-	box: ( material, x, y, z, width, height, depth ) => boxes.push( { material, x, y, z, width, height, depth } ),
+	box: ( material, x, y, z, width, height, depth, options ) => boxes.push( { material, x, y, z, width, height, depth, skip: options.skip || 0 } ),
 	part: ( material, geometry, x, y, z ) => parts.push( { material, geometry, x, y, z } ),
 };
 const floor = TOWER.floor;
 const openingBottom = floor + .68, openingTop = floor + 2.65;
 const ww = .88 - .16, wh = openingTop - openingBottom - .2;
 windowUnit( B, { next: () => .5, chance: () => false }, 0, openingBottom + .02, ww, wh,
-	{ trim: [ 1, 1, 1 ], trimPaint: 1, weather: 0, curtain: [ 1, 1, 1 ] } );
+	{ interior: true, trim: [ 1, 1, 1 ], trimPaint: 1, weather: 0, curtain: [ 1, 1, 1 ] } );
 const sides = boxes.filter( b => Math.abs( b.width - .05 ) < 1e-8 && Math.abs( b.height - wh ) < 1e-8 );
 const topAndBottom = boxes.filter( b => Math.abs( b.width - ww ) < 1e-8 && Math.abs( b.height - .06 ) < 1e-8 );
 const mullion = boxes.find( b => Math.abs( b.width - .022 ) < 1e-8 );
 const horizontal = boxes.find( b => Math.abs( b.height - .045 ) < 1e-8 );
 const glass = parts.find( p => p.material === 'glass' );
 assert.equal( sides.length, 2 ); assert.equal( topAndBottom.length, 2 );
+for ( const piece of boxes ) {
+	assert.equal( piece.skip & 32, 0, 'room-facing timber must close the sash from the inside' );
+}
 const minX = Math.min( ...sides.map( b => b.x ) ) + sides[ 0 ].width / 2;
 const maxX = Math.max( ...sides.map( b => b.x ) ) - sides[ 0 ].width / 2;
 const minY = Math.min( ...topAndBottom.map( b => b.y ) ) + topAndBottom[ 0 ].height / 2;

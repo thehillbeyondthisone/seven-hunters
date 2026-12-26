@@ -40,7 +40,7 @@ async function shot( name ) {
 s.h = 35; s.beat = 'd2rest'; s.paused = true;
 view( -155, 44, new Vector3( 0, s.station.focal, 0 ) ); await shot( 'a-fog-hidden-lighthouse' );
 view( -120, 29, new Vector3( -109, app.terrainData.heightAt( -109, 28.45 ), 28.45 ) ); await shot( 'b-fog-readable-tramway' );
-n.state.fogReturned = true; view( 4.5, 18.5, new Vector3( 0, s.station.focal, 0 ) ); await shot( 'c-home-after-fog-return' );
+n.state.fogReturned = true; n.settleAir(); view( 4.5, 18.5, new Vector3( 0, s.station.focal, 0 ) ); await shot( 'c-home-after-fog-return' );
 s.h = 66; s.beat = 'd3remote'; s.paused = false; n.state.banked = 65; n.state.chainSecured = 0; delete n.state.smokeSeen;
 view( -155, 44, new Vector3( -160, HAULING_SHED.floor + 1, 40 ) ); await n.brake();
 app.frame( 1 / 60 );

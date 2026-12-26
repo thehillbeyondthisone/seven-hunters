@@ -18,6 +18,7 @@ export class TowerTravel {
 	constructor( story ) {
 		this.s = story;
 		this.active = false;
+		this.confirming = false;
 		this.bottom = radial( 1.35, T.doorAngle, T.floor );
 		// Step beyond the existing hatch handrail, with capsule clearance.
 		this.top = radial( 1.75, headAngle + 0.45, T.deck );
@@ -25,7 +26,7 @@ export class TowerTravel {
 
 	canUse( up ) {
 		const s = this.s, a = s.app, p = a.player;
-		if ( this.active || s.paused || s.ui.open || s.signal || s.tel > 0.1 || p.busy || p.mode !== 'walk' || ! p.grounded
+		if ( this.active || this.confirming || s.paused || s.ui.open || s.signal || s.tel > 0.1 || p.busy || p.mode !== 'walk' || ! p.grounded
 			|| a.input.enabled === false || a.freeCam || a.mobile?.paused || a.devMenu?.open || a.ui?.ui?.photoMode || s.islandReveal?.active || s.keeper?.cinematic ) return false;
 		if ( Math.hypot( p.position.x, p.position.z ) >= 2.1 || Math.abs( p.position.y - ( up ? T.floor : T.deck ) ) >= .4 ) return false;
 		// Start at the open entrance: a use from across the tower would send
@@ -37,8 +38,8 @@ export class TowerTravel {
 
 	install() {
 		const a = this.s.app, c = a.colliders;
-		// The stair is scenery during free walking. Safety thresholds hand the
-		// player to the automatic journey; they are not invented iron gates.
+		// The stair is scenery during free walking. Safety thresholds hold the
+		// player at each entrance until they choose the journey.
 		for ( const surface of c.surfaces ) if ( surface.tag === 'stair' ) surface.enabled = false;
 		for ( const box of c.boxes ) {
 			if ( box.tag === 'hatchStair' ) box.walkable = false;
@@ -52,33 +53,38 @@ export class TowerTravel {
 		const hatchEdge = w => new Vector3( Math.cos( H.angle ) * ( H.r + w ) - Math.sin( H.angle ) * ( H.run + .03 ), T.deck,
 			Math.sin( H.angle ) * ( H.r + w ) + Math.cos( H.angle ) * ( H.run + .03 ) );
 		threshold( hatchEdge( -H.half - .08 ), hatchEdge( H.half + .08 ) );
-		const detail = 'One press — you walk the stairs automatically';
 		this.s.interact.add( { id: 'towerUp', at: radial( 1.35, T.start + 0.18, T.floor + 1.0 ), reach: 2, size: 0.7,
-			text: 'Take the stairs to the lantern', detail, when: () => this.canUse( true ), use: () => this.go( true ) } );
+			text: 'Stairs to the lantern', when: () => this.canUse( true ), use: () => this.confirm( true ) } );
 		this.s.interact.add( { id: 'towerDown', at: head.clone().setY( T.deck + 1.1 ), reach: 2, size: 0.65,
-			text: 'Take the stairs to the keeper’s room', detail: 'Press to descend — you walk the stairs automatically', when: () => this.canUse( false ), use: () => this.go( false ) } );
+			text: 'Stairs to the keepers’ room', when: () => this.canUse( false ), use: () => this.confirm( false ) } );
 	}
 
 	update() {
-		const { app } = this.s, p = app.player, input = app.input;
-		// Walking into the lower entrance starts the same journey as E. At the
-		// lantern, descending always needs a press: the crank stands beside the
-		// hatch, and looking down while approaching it must not take you away.
-		let forward = Number( input.down( 'KeyW' ) ) - Number( input.down( 'KeyS' ) );
-		let side = Number( input.down( 'KeyD' ) ) - Number( input.down( 'KeyA' ) );
-		const touch = input.move;
-		if ( touch ) { forward += touch.y; side += touch.x; }
-		const dx = -Math.sin( p.yaw ) * forward + Math.cos( p.yaw ) * side;
-		const dz = -Math.cos( p.yaw ) * forward - Math.sin( p.yaw ) * side;
-		if ( Math.hypot( dx, dz ) < .15 ) return false;
-		if ( this.canUse( true ) ) {
-			const angle = Math.atan2( p.position.z, p.position.x );
-			const delta = Math.atan2( Math.sin( angle - T.start ), Math.cos( angle - T.start ) );
-			const toThreshold = Math.sin( delta ) * Math.hypot( p.position.x, p.position.z );
-			if ( delta > -Math.PI / 2 && delta < .08 && toThreshold > -.5
-				&& -Math.sin( T.start ) * dx + Math.cos( T.start ) * dz > .15 ) return this.go( true );
-		}
+		// Both directions require a fresh interaction, including when movement
+		// presses the player against the lower threshold or open hatch.
 		return false;
+	}
+
+	async confirm( up ) {
+		if ( ! this.canUse( up ) ) return false;
+		const s = this.s, p = s.app.player;
+		this.confirming = true;
+		p.prompt = null;
+		p.velocity.set( 0, 0, 0 );
+		let decision;
+		try {
+			// A separate choice owns input before any camera movement. The E press
+			// that opened it, including key repeat, cannot select a reply button.
+			decision = await s.ui.choose( {
+				title: up ? 'Take the stairs upstairs?' : 'Take the stairs downstairs?',
+				intro: up ? 'Walk automatically to the lantern.' : 'Walk automatically to the keepers’ room.',
+				options: [ { label: up ? 'Go upstairs' : 'Go downstairs', value: true } ],
+				cancel: 'Stay here',
+			} );
+		} finally {
+			this.confirming = false;
+		}
+		return decision === true ? this.go( up ) : false;
 	}
 
 	restorePosition() {

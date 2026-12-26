@@ -13,8 +13,10 @@
 //   card | prologue | intro | intro-boat | papers | letter | codebook | form | strip | telescope | journal | end | hud
 import '../src/story/story.css';
 import { StoryUI } from '../src/story/StoryUI.js';
+import { ARCHIVE_DOCUMENTS } from '../src/story/ArchiveDocuments.js';
 import * as S from '../src/story/Script.js';
 import { EPISODES } from '../src/story/NextScript.js';
+import { PHOTO_SIGNAL, PREPARE_SIGNAL } from '../src/story/LaterScript.js';
 import { morseText } from '../src/story/Watcher.js';
 import { INTRO_CLIMB, INTRO_PAPERS } from '../src/story/IntroLessons.js';
 import '../src/mobile/mobile.css';
@@ -24,7 +26,9 @@ const view = query.get( 'view' ) || 'card';
 const mobile = query.has( 'mobile' );
 if ( mobile ) document.documentElement.classList.add( 'is-mobile' );
 if ( query.has( 'bright' ) ) document.body.style.background = 'linear-gradient(#dce5e6,#b8cbcf 55%,#f4f0dd 56%,#84989d)';
-const ui = new StoryUI( { input: mobile ? { touchMode: true, enabled: true, keys: new Set(), requestLock() {} } : null } );
+const input = { touchMode: mobile, enabled: true, keys: new Set(), requestLock() {} };
+const ui = new StoryUI( { input } );
+window.reviewUI = ui; window.reviewInput = input; window.reviewResult = 'pending';
 if ( view === 'waypoint' ) {
 	const { PerspectiveCamera, Vector3 } = await import( '../src/engine/index.js' );
 	const camera = new PerspectiveCamera( 70, innerWidth / innerHeight, 0.1, 5000 );
@@ -40,7 +44,8 @@ if ( view === 'waypoint' ) ui.setObjective( 'Follow the marker to the light stat
 if ( query.has( 'long' ) ) ui.setObjective( 'A light on Eilean Tighe. Look southeast from the balcony, or leave it and keep watch.' );
 const rows = [ [ '13.40', 'Landed at the east landing from the Hesperus.' ], [ '15.12', 'Lamp lit.' ], [ '15.13', 'Machine set going.' ], [ '18.00', 'Bar. 29.94. Wind: fresh breeze, SW. Sea: moderate. Visibility: very good: Lewis in sight.' ], [ '20.36', 'Haar came down from the west.' ], [ '03.00', 'Bar. 29.80. Wind SW, fresh. Haar. Sea rising at the west landing.' ], [ '08.54', 'Lamp extinguished. Machine stopped.' ] ];
 const script = EPISODES[ query.get( 'day' ) ] || S.WATCHER;
-const node = script.nodes[ query.get( 'node' ) ] || script.nodes.ceit || script.nodes[ script.start ];
+let node = script.nodes[ query.get( 'node' ) ] || script.nodes.ceit || script.nodes[ script.start ];
+window.reviewSignalNodes = Object.entries( { first: S.WATCHER, ...EPISODES, photo: PHOTO_SIGNAL, prepare: PREPARE_SIGNAL } ).flatMap( ( [ chapter, script ] ) => Object.entries( script.nodes ).filter( ( [ , n ] ) => n.options?.length ).map( ( [ id, n ] ) => ( { id: `${ chapter }:${ id }`, ...n } ) ) );
 if ( view === 'card' ) ui.card( [ S.DAY.place ], { kicker: S.TITLE, title: S.DAY.date } );
 if ( view === 'save' ) ui.savedWatch( { date: 'Thursday 3rd January 1901', time: '16.16', objective: S.GOALS.climb, entry: 'Landed at the east landing from the Hesperus.' } );
 if ( view === 'prologue' ) ui.card( S.PROLOGUE );
@@ -53,7 +58,10 @@ if ( view === 'intro-boat' ) {
 	ui.setClock( '13.31 · Thursday 3rd January 1901' ); ui.setObjective( mobile ? 'Look around as the island draws closer. Papers are in Tools.' : S.GOALS.crossing );
 	ui.arrival( S.CROSSING_LINES[ 0 ], mobile ? 'Tools · Papers · Read more' : 'B · Papers     Enter · Bring the landing closer' );
 }
-if ( view === 'papers' ) ui.packet( [ ...S.CROSSING_PAPERS, ...INTRO_PAPERS ] );
+if ( view === 'papers' || view === 'kit' ) ui.packet( [ ...S.CROSSING_PAPERS, ...INTRO_PAPERS ], [], () => {}, view === 'kit' ? {
+	time:'18.45', date:'3 January 1901', duty:'Wind the machine.', chart:ARCHIVE_DOCUMENTS.islandMap,
+	entries:[ [ '15.10', 'Landed at the east landing from Hesperus.' ], [ '16.05', 'Light shown.' ] ],
+} : null );
 if ( view === 'letter' ) ui.read( S.LETTER );
 if ( view === 'lamp-guide' ) ui.read( ( await import( '../src/story/SignalLampStudy.js' ) ).SIGNAL_LAMP_PAPER );
 if ( view === 'codebook' ) ui.choose( { title: S.SIGNAL_UI.title, intro: `Gallan Head: ${ node.her.replace( / K$/, '' ) }\n\n${ S.SIGNAL_UI.replyInstruction }`, options: ( node.options || [] ).map( ( o, i ) => ( { label: o.code ? `${ o.code } · ${ o.text }` : o.text, sub: `${ o.code ? 'Station signal' : 'Spelled out' } · about ${ o.minutes } ${ o.minutes === 1 ? 'minute' : 'minutes' }`, value: i } ) ), cancel: 'Step away from the lamp' } );
@@ -68,6 +76,19 @@ if ( view === 'call' ) {
 	ui.strip( { from: 'Gallan Head, through the telescope', text: S.CALL, hint: S.SIGNAL_UI.callHint } );
 	ui.telescope( 1 );
 }
+
+if ( [ 'signal', 'signal-incoming', 'signal-reply', 'signal-outgoing' ].includes( view ) ) {
+	ui.signalView( true, view === 'signal-incoming' ? 1 : 0, view === 'signal-outgoing' ? 1 : 0 );
+	ui.setHUD( false );
+	ui.strip( { from: view === 'signal-outgoing' ? 'You · Sending' : 'Gallan Head', text: view === 'signal-outgoing' ? 'FLANNAN TO GALLAN HEAD. ALL WELL.' : node.her.replace( / K$/, '' ), hint: view === 'signal-incoming' ? mobile ? 'Finish message' : 'Space · Read now' : '' } );
+	if ( view === 'signal-reply' ) {
+		window.reviewOpenReply = () => ui.choose( { title: S.SIGNAL_UI.title, intro: node.her.replace( / K$/, '' ), translation: node.translation, language: node.language, cls: 'is-signal-reply', options: ( node.options || [] ).map( ( o, i ) => ( { label: o.text, value: i } ) ), cancel: 'Step away from the lamp' } ).then( value => window.reviewResult = value );
+		window.reviewUseNode = id => { node = window.reviewSignalNodes.find( n => n.id === id ); window.reviewResult = 'pending'; window.reviewOpenReply(); };
+		window.reviewOpenReply();
+	}
+}
+if ( view === 'stairs' ) ui.choose( { title: 'Take the stairs upstairs?', intro: 'Walk automatically to the lantern.', options: [ { label: 'Go upstairs', value: true } ], cancel: 'Stay here' } ).then( value => window.reviewResult = value );
+window.reviewReady = true;
 
 if ( view === 'journal' ) ui.journal( { heading: 'Thursday 3rd to Friday 4th January 1901', rows, remarks: [ { key: 'islet', ask: S.REMARKS.islet.ask }, { key: 'gate', ask: S.REMARKS.gate.ask } ], footer: 'W. Innes, Assistant Keeper' } );
 if ( view === 'end' ) ui.end( { heading: 'Flannan Islands. Thursday 3rd January 1901', rows, lines: S.ENDING, credits: 'Seven Hunters, a demo.' } );

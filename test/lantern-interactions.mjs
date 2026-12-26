@@ -3,49 +3,51 @@ import { installBrowser } from '../tools/shots/browser.mjs';
 import { Vector3, PerspectiveCamera } from '../src/engine/index.js';
 import { Interact } from '../src/story/Interact.js';
 import { StoryUI } from '../src/story/StoryUI.js';
-import { lanternPickupGuidance } from '../src/story/Guidance.js';
+import { lanternPickupGuidance, storyGuidance } from '../src/story/Guidance.js';
 import { WeatherObservations } from '../src/story/WeatherObservations.js';
-import { STATION, ROOM } from '../src/world/flannan/Station.js';
+import { STATION, ROOM, TOWER } from '../src/world/flannan/Station.js';
 import { G } from '../src/engine/render/Frame.js';
 
 Object.defineProperty( globalThis, 'navigator', { value: {}, configurable: true } );
 installBrowser( { search: '', width: 1280, height: 720, root: 'public' } );
 const camera = new PerspectiveCamera( 70, 16 / 9, .1, 5000 );
-const player = { position: new Vector3( -23, STATION.yard, -4.3 ), busy: false };
+const player = { position: new Vector3( -6, TOWER.floor, 2 ), busy: false };
 camera.position.copy( player.position ).add( new Vector3( 0, 1.62, 0 ) );
 const input = { down: () => false, hit: () => false };
 const s = { beat: 'machine', hand: { carried: false, rest: { position: player.position.clone().add( new Vector3( 0, 1, -2 ) ) } },
 	h: 18, flags: {}, obs: {}, ui: new StoryUI(), moving: {}, _obsDue: () => 18, save() {}, toast() {},
+	lamp: { lit: true, wind: 0 }, watcher: {},
 	app: { camera, player, input, settings: {}, village: { meshes: [] }, terrainData: { heightAt: () => -60 } },
 	station: { parts: { windVane: new Vector3( 0, 106, 0 ) } },
 };
 const ui = s.ui, pickup = lanternPickupGuidance( s );
-assert.equal( pickup.id, 'handLamp', 'urgent machine duty does not suppress the lantern reminder' );
+assert.equal( pickup.id, 'handLamp', 'the lantern becomes the next waypoint after entering the room' );
+assert.equal( storyGuidance( s ).id, 'handLamp', 'the lantern replaces the duty marker until collected' );
 ui.setObjective( 'Wind the machine' );
-ui.guidance( { id: 'crank', at: pickup.at, label: 'Crank' }, camera );
-ui.guidance( pickup, camera, false, ui.pickupGuide );
-const mainKey = ui._guideKey, first = ui.pickupGuide._guidePingUntil;
+ui.guidance( storyGuidance( s ), camera );
+ui.guidance( null, camera, false, ui.pickupGuide );
+assert.equal( ui.pickupGuide.guideEl.classList.contains( 'is-visible' ), false, 'no second equipment waypoint is visible' );
+const first = ui._guidePingUntil;
 assert.ok( first > performance.now() );
-ui.pickupGuide._guidePingUntil = performance.now() - 1;
-ui.guidance( pickup, camera, false, ui.pickupGuide );
-assert.equal( ui.pickupGuide.guideEl.classList.contains( 'is-pinging' ), false );
-assert.equal( ui.pickupGuide.guideEl.classList.contains( 'has-label' ), true );
-ui.pickupGuide._guideNextPing = performance.now() - 1;
-ui.guidance( pickup, camera, false, ui.pickupGuide );
-assert.ok( ui.pickupGuide._guidePingUntil > first, 'the reminder pulses again after its interval' );
-assert.equal( ui._guideKey, mainKey, 'equipment pulses leave the duty marker independent' );
-const next = ui.pickupGuide._guideNextPing;
-ui.setObjective( 'Observe the wind' ); ui.guidance( pickup, camera, false, ui.pickupGuide );
-assert.equal( ui.pickupGuide._guideNextPing, next, 'changing duties does not restart the equipment pulse' );
+ui._guidePingUntil = performance.now() - 1;
+ui.guidance( pickup, camera );
+assert.equal( ui.guideEl.classList.contains( 'is-pinging' ), false );
+assert.equal( ui.guideEl.classList.contains( 'has-label' ), true );
 ui.input = { touchMode: true };
-ui.guidance( pickup, camera, false, ui.pickupGuide );
-assert.ok( ! ui.pickupGuide.guideLabel.textContent.includes( '· E' ), 'touch reminders use the mobile action wording' );
+ui.guidance( pickup, camera );
+assert.ok( ! ui.guideLabel.textContent.includes( '· E' ), 'touch reminders use the mobile action wording' );
 ui.input = null;
 s.hand.carried = true;
-ui.guidance( lanternPickupGuidance( s ), camera, false, ui.pickupGuide );
-assert.equal( ui.pickupGuide.guideEl.classList.contains( 'is-visible' ), false, 'pickup removes the cue immediately' );
+ui.guidance( lanternPickupGuidance( s ), camera );
+assert.equal( ui.guideEl.classList.contains( 'is-visible' ), false, 'pickup removes the cue immediately' );
 s.hand.carried = false; s.app.settings.guidance = false; assert.equal( lanternPickupGuidance( s ), null );
 s.app.settings.guidance = true; s.beat = 'crossing'; assert.equal( lanternPickupGuidance( s ), null ); s.beat = 'machine';
+for ( const [ x, y, z ] of [ [ 15, STATION.yard, 6 ], [ 5, STATION.yard, 4 ], [ 0, TOWER.deck, 1 ] ] ) {
+	player.position.set( x, y, z );
+	assert.equal( lanternPickupGuidance( s ), null, 'the lantern is not marked from the gate, yard or upstairs' );
+}
+player.position.set( -23, STATION.yard, -4.3 );
+camera.position.copy( player.position ).add( new Vector3( 0, 1.62, 0 ) );
 
 s.interact = new Interact( { camera, player, input } );
 s.interact.add( { id: 'barometer', at: new Vector3() } );
@@ -69,4 +71,4 @@ assert.notEqual( s.interact.pick(), vane, 'an obstructed vane has no misleading 
 weather.clearForPrompt = () => true; weather.clear = () => true;
 player.position.set( -6, STATION.yard, 2 ); assert.notEqual( s.interact.pick(), vane, 'indoor views cannot record yard observations' );
 player.position.set( -23, STATION.yard, -4.3 ); s.paused = true; assert.notEqual( s.interact.pick(), vane );
-console.log( 'PASS repeating independent pickup cue, immediate pickup removal, guidance settings, and matching broad vane prompt/capture with blocked/indoor/pause rejection.' );
+console.log( 'PASS indoor-only sequential lantern waypoint, immediate pickup removal, guidance settings, and matching broad vane prompt/capture with blocked/indoor/pause rejection.' );
