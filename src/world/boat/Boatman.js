@@ -1,6 +1,7 @@
 import { Group, Vector3, Quaternion, Matrix4, BufferGeometry, BufferAttribute } from '../../engine/index.js';
 import { loadGLB } from '../../engine/loaders/GLTF.js';
 import { SkinnedModel } from '../../engine/render/Skinning.js';
+import { Texture } from '../../engine/gpu/Texture.js';
 import { BOATMAN_ELBOW_RIG } from './BoatmanRig.js';
 
 const UP = new Vector3( 0, 1, 0 ), ONE = new Vector3( 1, 1, 1 );
@@ -60,19 +61,30 @@ export class Boatman {
   this.far = false; this.gripError = 0; this.lifeTime = 0; this.model = null;
  }
 
- async load() {
-  const g = await loadGLB( `${import.meta.env?.BASE_URL ?? './'}models/characters/boatman.glb` );
+ static loadAsset() {
+  return loadGLB( `${import.meta.env?.BASE_URL ?? './'}models/characters/boatman.glb` );
+ }
+
+ async load( asset ) {
+  const g = asset ?? await Boatman.loadAsset();
   const near = g.nodes.findIndex( n => n.name.startsWith( 'Boatman near' ) && n.mesh !== undefined );
   const far = g.nodes.find( n => n.name.startsWith( 'Boatman far' ) && n.mesh !== undefined );
   if ( near < 0 || !far ) throw new Error( 'Boatman: missing wardrobe LOD' );
   const nearPrimitives = g.meshes[ g.nodes[ near ].mesh ], farPrimitives = g.meshes[ far.mesh ];
   const selected = { ...g, skins: [ g.skins[ g.nodes[ near ].skin ] ], nodes: g.nodes.map( ( n, i ) => ( { ...n, skin: i === near ? 0 : undefined } ) ) };
+  // Solid-colour parts can enter the refraction pass as the boat pitches.
+  // Bind the same layout as the fabrics so this never triggers a new compile.
+  const empty = new Texture( { label: 'unused boatman map' } );
   const model = this.model = await SkinnedModel.create( selected, {
-   materials: ( { name } ) => /head|hands|nape skin/.test( name ) ? {
-    surface: `let skinLuma = dot( s.albedo, vec3f( 0.2126, 0.7152, 0.0722 ) );
+   materials: ( { name } ) => ( {
+    textureFallback: empty,
+    uniforms: { isSkin: [ 'u32', /head|hands|nape skin/.test( name ) ? 1 : 0 ] },
+    surface: `if ( mat.isSkin != 0u ) {
+     let skinLuma = dot( s.albedo, vec3f( 0.2126, 0.7152, 0.0722 ) );
      s.albedo = mix( s.albedo, vec3f( skinLuma ), 0.14 ) * vec3f( 0.94, 0.98, 1.02 );
-     s.roughness = max( s.roughness, 0.72 );`,
-   } : {},
+     s.roughness = max( s.roughness, 0.72 );
+    }`,
+   } ),
   } );
   model.group.name = 'Joe - oilskins and watch cap'; this.group.add( model.group );
   for ( const mat of model.materials ) mat.underwaterLighting = 'lite';

@@ -48,7 +48,8 @@ try {
 	if ( ! fixturesOnly ) {
 	await c( 'Page.navigate', { url: base + '/?keeperPreview&noAudio' } );
 	await waitFor( 'game title', `Boolean(window.__app?.story&&window.__ui?.startEl?.classList.contains('is-on')&&document.getElementById('loader')?.style.display==='none')`, 420000 );
-	await click( '.tw-start-cta' ); await waitFor( 'keeper card', `Boolean(document.querySelector('.sh-card.is-on .sh-card-more'))` ); await pause( 700 ); await click( '.sh-card.is-on .sh-card-more' );
+	await waitFor( 'log book', `Boolean(__app.book?.view.isOpen&&document.querySelector('.lb .page [data-act="start"]'))` ); await pause( 2600 );
+	await click( '.lb .page [data-act="start"]' ); await waitFor( 'book closes', '__app.book.view.el.hidden' ); await waitFor( 'keeper card', `Boolean(document.querySelector('.sh-card.is-on .sh-card-more'))` ); await pause( 700 ); await click( '.sh-card.is-on .sh-card-more' );
 	await waitFor( 'keeper ready', `!__app.story.paused&&!__app.story.ui.open` );
 	check( await evaluate( `__app.story.saveKey==='sevenhunters.keeper-duty-preview.v1'&&localStorage.getItem('sevenhunters.night1.v1')===null` ), 'isolated keeper preview leaves normal watch absent' );
 	// Establish a reproducible approved story exchange; actual Space/click inputs operate it.

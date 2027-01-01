@@ -9,6 +9,9 @@ export class WetSleeves {
 		this.keeper = keeper;
 		const cloth = keeper.hands[ 0 ].sleeve.material.clone();
 		cloth.name = 'Keeper wet wool';
+		// First-person equipment is hidden aboard. The crossing finishes
+		// preparing these materials before control returns on the landing.
+		cloth.userData = { ...cloth.userData, warmup: 'station' };
 		this.params = new UniformBlock( 'CuffParams', { moisture: [ 'f32', 0 ] } );
 		cloth.modules = [ ...cloth.modules, new ShaderModule( {
 			name: 'cuffMoisture', uniforms: this.params, uniformName: 'cuff',
@@ -26,6 +29,7 @@ export class WetSleeves {
 			depthWrite: false, velocityWeight: 0, underwaterLighting: 'none',
 		} ) );
 		this.drop.layers.set( LAYERS.TRANSPARENT );
+		this.drop.material.userData.warmup = 'station';
 		this.drop.castShadow = false;
 		this.velocity = new Vector3();
 		keeper.group.add( this.drop );

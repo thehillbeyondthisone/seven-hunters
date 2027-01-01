@@ -1,0 +1,132 @@
+/* ==========================================================================
+   Seven Hunters: the keeper's log book. The main menu, the settings, the controls and the pause.
+   Everything on the desk is placed in the units of the 1920 x 1080 picture; .scene scales them to the
+   window. Above the story's pages (110) and the touch controls, below the debug menu (180).
+   ========================================================================== */
+
+.lb {
+	--hand: 'Playwrite GB S', 'Segoe Print', cursive;
+	--title: 'Italianno', 'Snell Roundhand', cursive;
+	--ink: #15141f;
+	--red: #a32a1a;
+	position: fixed;
+	inset: 0;
+	z-index: 150;
+	overflow: hidden;
+	background: #050302;
+	font: 400 16px/1 var(--hand);
+	letter-spacing: 0;
+	color: var(--ink);
+	opacity: 0;
+	visibility: hidden;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+	touch-action: manipulation;
+
+	&, & * { box-sizing: border-box; }
+	&[hidden], & [hidden] { display: none !important; }
+
+	/* the book comes up over the game and goes away again in a third of a second */
+	transition: opacity .34s ease-in-out, visibility 0s .34s;
+	&.is-open { opacity: 1; visibility: visible; transition: opacity .34s ease-in-out, visibility 0s; }
+	&.is-sudden { transition: none; }
+	&.is-lifting { transition: opacity .9s ease-out, visibility 0s .9s; }
+
+	.scene { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+	.scene img { position: absolute; left: -336px; top: -216px; width: 2592px; height: 1512px; max-width: none; pointer-events: none; }
+
+	/* the lamp's foot, which stands in front of the page as it lifts */
+	.lamp { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; visibility: hidden; pointer-events: none; clip-path: polygon(1592px 618px, 1560px 630px, 1540px 641px, 1520px 658px, 1508px 674px, 1500px 691px, 1491px 713px, 1487px 728px, 1478px 739px, 1470px 753px, 1464px 771px, 1462px 796px, 1464px 818px, 1468px 836px, 1480px 867px, 1500px 896px, 1920px 900px, 1920px 618px); }
+	&.is-turning .lamp { visibility: visible; }
+	.low { opacity: .12; animation: lb-flicker 7.3s infinite; }
+	.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 78% 86% at 52% 48%, transparent 52%, #0009 100%); }
+
+	/* ── the pages ─────────────────────────────────────────────────────── */
+
+	.page, .strip { position: absolute; left: 0; top: 0; width: 640px; height: 860px; transform-origin: 0 0; }
+	.page { mix-blend-mode: multiply; }
+	.sheet { position: absolute; inset: 0; color: var(--ink); }
+	.left .sheet { transform: rotate(.4deg); }
+	.right .sheet { transform: rotate(-.95deg); transform-origin: 60px 400px; }
+	.shade { position: absolute; inset: 0; background: #1a0d04; opacity: 0; pointer-events: none; }
+	.leaf { position: absolute; inset: 0; isolation: isolate; pointer-events: none; }
+	.strip { overflow: hidden; visibility: hidden; pointer-events: none; }
+	.strip > .in { position: absolute; top: 0; width: 640px; height: 860px; background-size: 640px 860px; }
+	.strip .sheet * { animation: none !important; transition: none !important; }
+
+	/* ── writing ───────────────────────────────────────────────────────── */
+
+	.r { position: absolute; margin: 0; white-space: nowrap; line-height: 1; font-weight: 400; }
+	.name { font-family: var(--title); font-size: 221px; }
+	.s { font-size: 31px; }
+	.big-s { font-size: 52px; }
+	button { appearance: none; min-width: 0; border: 0; border-radius: 0; box-shadow: none; background: none; color: inherit; font-family: inherit; font-weight: 400; letter-spacing: 0; text-align: left; cursor: pointer; outline: 0; touch-action: manipulation; }
+	.b { padding: 0 24px; margin-left: -24px; font-size: 60px; height: 112px; display: flex; align-items: center; }
+	.b > span { position: relative; display: block; line-height: 1; }
+	.b.big { font-size: 70px; height: 160px; }
+	.b.back { font-size: 53px; height: 150px; }
+	.b.mid { font-size: 48px; height: 121px; }
+
+	/* the chosen line is underlined in red ink, there and back */
+	.b svg { position: absolute; left: -10px; height: 20px; overflow: visible; pointer-events: none; }
+	.b path { stroke: var(--red); stroke-width: 5.5; fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+	.b.sel path { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset .24s cubic-bezier(.3, .6, .4, 1); }
+	.b.sel path + path { transition-delay: .2s; transition-duration: .14s; }
+
+	kbd { all: unset; font: 700 .92em/1 'Old Standard TT', Georgia, serif; display: inline-block; padding: .1em .34em .12em; margin: 0 .06em; border: 2.5px solid currentColor; border-radius: .2em; vertical-align: .02em; }
+	.k { font-size: 31px; }
+	.k kbd { font-size: 27px; margin: 0 6px 0 0; }
+	.red { color: var(--red); }
+
+	/* a setting: a tick to set, or an inked line to draw along */
+	.v { padding: 0; font-size: 35px; width: 520px; height: 118px; touch-action: none; }
+	.v > * { position: absolute; pointer-events: none; }
+	.v > b { font-weight: 400; left: 0; line-height: 1; }
+	.v > i { font-style: normal; right: 0; line-height: 1; }
+	.v > svg { left: 0; top: 0; width: 520px; height: 118px; overflow: visible; }
+	.v .ink { stroke: var(--ink); stroke-width: 7; fill: none; stroke-linecap: round; }
+	.v .rail { stroke: var(--ink); stroke-width: 2.5; fill: none; opacity: .6; }
+	.v .mark { stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
+	.v .was { fill: var(--ink); }
+	.v .box { stroke: var(--ink); stroke-width: 3.5; fill: none; stroke-linejoin: round; }
+	.v .tick { stroke: var(--ink); stroke-width: 6.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+	.v .more { stroke-width: 4.5; }
+	.v .here { stroke: var(--red); stroke-width: 6; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+	.v.sel .here { opacity: 1; }
+	.v.sel :is(.mark, .tick) { stroke: var(--red); }
+
+	/* the ink writes itself in */
+	.write .r:not(.b), .write .b > span { animation: lb-write var(--t, .4s) var(--d, 0s) cubic-bezier(.45, .2, .6, .9) both; }
+	.write.done .r, .write.done .b > span { animation: none !important; }
+
+	/* ── over the picture ──────────────────────────────────────────────── */
+
+	.dark { position: absolute; inset: 0; background: #050302; pointer-events: none; opacity: 0; transition: opacity .9s ease-out; }
+	&.is-dark .dark { opacity: 1; transition: none; }
+	&.is-leaving .dark { opacity: 1; transition: opacity 1s .25s ease-in; }
+	&.is-leaving.is-quick .dark { transition: opacity .5s ease-in; }
+	&.is-leaving .low { animation: none; opacity: 1; transition: opacity .45s; }
+	&.is-leaving .scene { pointer-events: none; }
+	.wait { position: absolute; left: 0; right: 0; bottom: 12%; margin: 0; padding: 0 7vw; text-align: center; line-height: 1.8; color: #ead9b0; font-size: clamp(17px, 1.7vw, 34px); opacity: 0; pointer-events: none; }
+	&.is-leaving .wait { opacity: 1; transition: opacity .5s .7s; }
+
+	/* a phone held upright shows the right-hand page only: the title stands above it, the notes below */
+	.ptitle, .pnote { display: none; position: absolute; left: 0; right: 0; margin: 0; text-align: center; color: #f0dfb8; pointer-events: none; transition: opacity .3s; }
+	.ptitle { font: 400 calc(min(21vw, 15vh))/1 var(--title); text-shadow: 0 2px 18px #000c; }
+	.pnote { padding: 0 7vw; font-size: calc(min(3.55vw, 17px)); line-height: 1.8; color: #d9c79d; text-shadow: 0 1px 6px #000; }
+	&.is-portrait :is(.ptitle, .pnote) { display: block; }
+	&.is-portrait .page.left .sheet { opacity: 0; }
+	&.is-portrait .vig { background: linear-gradient(#050302e0, #0503028c 24%, transparent 44%, transparent 72%, #050302b0 88%); }
+	&:is(.is-leaving, .is-dark) :is(.ptitle, .pnote), &.is-failed .pnote { opacity: 0; }
+}
+
+@keyframes lb-flicker { 0%, 100% { opacity: .1 } 7% { opacity: .2 } 11% { opacity: .08 } 23% { opacity: .16 } 31% { opacity: .05 } 38% { opacity: .27 } 41% { opacity: .12 } 56% { opacity: .18 } 63% { opacity: .07 } 71% { opacity: .24 } 75% { opacity: .33 } 78% { opacity: .14 } 90% { opacity: .2 } }
+@keyframes lb-write { from { clip-path: inset(-60% 100% -60% -10%) } to { clip-path: inset(-60% -10% -60% -10%) } }
+
+@media (prefers-reduced-motion: reduce) {
+	.lb .low { animation: none; opacity: .14; }
+	.lb .write .r, .lb .write .b > span { animation: none !important; }
+	.lb .b.sel path, .lb .b.sel path + path { transition: none; }
+}

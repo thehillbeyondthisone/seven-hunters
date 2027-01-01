@@ -1,0 +1,90 @@
+/* The loading screen of Seven Hunters: the 1898 chart of the Flannan Isles at night, under the turning beams.
+   Plain files, not part of the build: this shows before any of the game's code has arrived.
+   The page is drawn once, as black ink on paper. The beam layer is blended by difference: where it is black
+   (the beam) the paper shows, and where it is paper-coloured the page turns to pale ink on black.
+   Whatever moves is a transform or an opacity, so it keeps moving while the shaders compile. */
+
+.is-chart #loader { background: #07090c; }
+.is-chart #loader > :not(.chart) { display: none; }
+.chart, .chart * { box-sizing: border-box; }
+.chart { position: absolute; inset: 0; overflow: hidden; container-type: size; isolation: isolate; color: #1b1815;
+	background: #d9cdb6 url(paper.jpg) center/cover; font-family: "Old Standard TT", "Century Schoolbook", Georgia, serif;
+	--ink: #1b1815; --east: min(39cqw, 60cqh); --ex: calc(93cqw - var(--east)); --ey: -.5cqw; --west: min(25cqw, 39cqh); --wx: 6cqw; --wy: 5.5cqw;
+	--south: min(14cqw, 22cqh); --sx: 39.5cqw; --sy: 8.5cqh; --pw: 118cqw; --px: -7cqw; --ty: 47cqh;
+	--lx: calc(var(--ex) + var(--east)*.41); --ly: calc(var(--ey) + var(--east)*.366); }
+.chart .a { position: absolute; -webkit-mask: var(--m) 0 0/100% 100% no-repeat; mask: var(--m) 0 0/100% 100% no-repeat; background: var(--ink); }
+.chart .east { left: var(--ex); top: var(--ey); width: var(--east); aspect-ratio: 1612/1232; }
+.chart .west { left: var(--wx); top: var(--wy); width: var(--west); aspect-ratio: 996/725; }
+.chart .south { left: var(--sx); top: var(--sy); width: var(--south); aspect-ratio: 728/571; }
+.chart .view { left: var(--px); bottom: 0; width: var(--pw); aspect-ratio: 2920/462; }
+.chart .sea { opacity: .6; }
+.chart .t { left: 5cqw; top: var(--ty); width: 90cqw; aspect-ratio: var(--r); }
+.chart .t1, .chart .t2 { display: none; }
+.chart .title { --m: url(title.webp); --r: 3810/271; }
+.chart .title1 { --m: url(title1.webp); --r: 1571/269; }
+.chart .title2 { --m: url(title2.webp); --r: 1873/269; }
+.chart .i1 { --m: url(i1.webp); --r: 996/725; }
+.chart .i2 { --m: url(i2.webp); --r: 996/725; }
+.chart .i3 { --m: url(i3.webp); --r: 996/725; }
+.chart .i4 { --m: url(i4.webp); --r: 728/571; }
+.chart .i5 { --m: url(i5.webp); --r: 728/571; }
+.chart .i6 { --m: url(i6.webp); --r: 1612/1232; }
+.chart .i7 { --m: url(i7.webp); --r: 1612/1232; }
+.chart .sea { --m: url(sea.webp); --r: 2920/447; }
+.chart .h6 { --m: url(h6.webp); --r: 2920/447; }
+.chart .h7 { --m: url(h7.webp); --r: 2920/447; }
+
+/* the islands ink in as the game loads */
+.chart .isle { opacity: .24; transition: opacity 2.4s cubic-bezier(.3,0,.2,1); }
+.chart .isle.view { opacity: .12; }
+.chart .isle.on { opacity: .96; }
+.chart .isle.view.on { opacity: .75; }
+.chart .snd { position: absolute; font-size: clamp(12px, 1.25cqw, 22px); opacity: 0; transition: opacity 1.6s; transform: translate(-50%,-50%); }
+.chart .snd.on { opacity: .62; }
+
+.chart .facts { position: absolute; left: 5cqw; top: 61.5cqh; width: min(34cqw, 640px); margin: 0; font-size: clamp(17px, 1.72cqw, 32px); line-height: 1.27; text-wrap: balance; }
+.chart .facts p { position: absolute; inset: 0 0 auto; margin: 0; opacity: 0; will-change: opacity; animation: chart-fact 172.5s linear var(--at) infinite both; }
+@keyframes chart-fact { 0% { opacity: 0; } 0.4638% { opacity: 1; } 3.9420% { opacity: 1; } 4.3188%, 100% { opacity: 0; } }
+.chart .count { position: absolute; right: 5cqw; top: 60cqh; margin: 0; text-align: right; font-size: clamp(15px, 1.45cqw, 25px); line-height: 1.1; }
+.chart .count b { display: block; font-weight: 400; font-size: clamp(34px, 4.2cqw, 74px); line-height: .95; }
+.chart .count i { font-size: .92em; }
+.chart .facts .wrong { animation: none; opacity: 1; }
+.chart.failed .count { visibility: hidden; }
+
+/* two small pictures, enlarged: soft edges only, so nothing is lost and a phone spends no memory on them */
+.chart .beam, .chart .dim { position: absolute; --s: calc(2*hypot(72cqw,92cqh)); width: var(--s); height: var(--s); left: calc(var(--lx) - var(--s)/2); top: calc(var(--ly) - var(--s)/2); pointer-events: none; will-change: transform; animation: chart-turn 11s linear infinite; }
+.chart .beam { mix-blend-mode: difference; }
+@keyframes chart-turn { from { transform: rotate(-60deg); } to { transform: rotate(300deg); } }
+.chart .tint { position: absolute; inset: 0; background: #070b12; mix-blend-mode: screen; pointer-events: none; }
+.chart .spark, .chart .lamp, .chart .mark { position: absolute; pointer-events: none; }
+.chart .spark { left: calc(var(--px) + var(--pw)*.623); bottom: calc(var(--pw)*.1483); width: 3cqw; height: 3cqw; margin: 0 0 -1.5cqw -1.5cqw; border-radius: 50%; background: radial-gradient(circle,#fff6d8 0 7%,#ffdf9a88 14%,#ffcf7a22 42%,#ffcf7a00 70%); }
+.chart .lamp { left: var(--lx); top: var(--ly); width: 7cqw; aspect-ratio: 1; transform: translate(-50%,-50%); border-radius: 50%; background: radial-gradient(circle,#fff6d8 0 5%,#ffdf9a99 10%,#ffcf7a26 38%,#ffcf7a00 70%); }
+.chart .mark { left: var(--lx); top: var(--ly); width: 4.6cqw; min-width: 44px; aspect-ratio: 1; transform: translate(-50%,-50%) scale(2.6); opacity: 0; }
+.chart .mark.on { opacity: 1; transform: translate(-50%,-50%) scale(1); transition: transform .32s cubic-bezier(.5,0,.9,.4), opacity .14s; }
+.chart .sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+@container (max-aspect-ratio: 1/1) {
+	.chart .facts { left: 6cqw; top: 68cqh; width: 88cqw; font-size: clamp(17px, 4.7cqw, 34px); }
+	.chart .count { right: 6cqw; top: 80cqh; }
+}
+@media (max-aspect-ratio: 1/1) {
+	.chart { --east: min(90cqw,42cqh); --ex: calc(50cqw - var(--east)/2); --ey: 0cqh; --west: min(44cqw,25cqh); --wx: 5cqw; --wy: 47.5cqh; --south: min(31cqw,17cqh); --sx: 60cqw; --sy: 48cqh; --pw: 235cqw; --px: -96cqw; }
+	.chart .t0, .chart .snd { display: none; }
+	.chart .t1, .chart .t2 { display: block; }
+	.chart .t { left: 6cqw; }
+	.chart .t1 { top: 33cqh; width: 72.7cqw; }
+	.chart .t2 { top: 40.5cqh; width: 88cqw; }
+}
+@media (min-aspect-ratio: 21/10) and (min-height: 481px) { .chart { --ty: 42cqh; } }
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .chart { --ty: 41cqh; --pw: 104cqw; --px: -3cqw; --sy: 4cqh; --sx: 44cqw; --west: min(24cqw,36cqh); --wy: 3cqw; } }
+@container (max-height: 480px) and (min-aspect-ratio: 1/1) {
+	.chart .facts { top: 57cqh; width: 37cqw; font-size: 15px; line-height: 1.2; }
+	.chart .count { font-size: 13px; top: 57cqh; }
+	.chart .count b { font-size: 30px; }
+}
+/* reduced motion: the light stands still and the facts change without fading */
+@media (prefers-reduced-motion: reduce) {
+	#loader .chart .beam, #loader .chart .dim { animation: none !important; transform: rotate(115deg); }
+	#loader .chart .facts p:not(.wrong) { animation: chart-fact 172.5s step-end var(--at) infinite both !important; }
+	.chart .mark.on, .chart .isle, .chart .snd { transition: none; }
+}

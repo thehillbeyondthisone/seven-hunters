@@ -1,0 +1,44 @@
+{
+  "source": "sash-bolt-sheet-04.jpg",
+  "sourceSizePixels": [1491,1080],
+  "coordinateConvention": "Source image pixels, origin top left, x right, y down",
+  "status": "Approximate visual trace landmarks, generally +/-3 to5 pixels. These are normalized silhouette guides, not recovered metric dimensions or a surveyed as-built record.",
+  "upperSash": {
+    "description": "Hourglass-shaped continuous frame, two opposed triangular openings. The separate plate above it and separate side view are orthographic details; do not duplicate them as additional stacked geometry.",
+    "topRail": [[519,232],[761,232]],
+    "neckBounds": [629,559,651,587],
+    "neckCenter": [638,572],
+    "bottomRail": [[519,910],[761,910]],
+    "upperGlazedOpening": [[530,241],[751,241],[639,557]],
+    "lowerGlazedOpening": [[639,590],[751,899],[530,899]],
+    "widthHeightPixelsApprox": [242,678],
+    "fixingEars": "Two rounded ears and circular holes on the top fixing flange; trace their shape from the upper-sash crop, not invented hinge knuckles."
+  },
+  "lowerSash": {
+    "description": "Separate upright triangular frame. The foot strip with three lug holes below is another view of its base, not an extra stacked part. The side elevation near source x489 is not part of its front outline.",
+    "apex": [333,704],
+    "base": [[211,940],[454,940]],
+    "apexProjectionYApprox": [684,705],
+    "widthHeightPixelsApprox": [243,236],
+    "fixingLugsCount": 3
+  },
+  "parapetDoorBolts": {
+    "description": "Separate horizontal and vertical drift bolts, labelled for parapet doors, not sash catches.",
+    "guideStrapsPerBolt": 3,
+    "landmarkUncertainty": "Approximately +/-0.02 of backing plate length; visual proportions only",
+    "longitudinalConvention": "u=0 at rounded backing-plate nose, u=1 at square plate end; for builder plate range[-.029,L-.025], x=-.029+u*(L+.004)",
+    "horizontalVisibleHeads": [[0.342,0.0165],[0.342,-0.0175],[0.846,0.0165],[0.846,-0.0145]],
+    "verticalVisibleHeads": [[0.237,0.016],[0.634,-0.0155],[0.634,0.0155],[0.878,-0.0155],[0.878,0.0155]],
+    "transverseNote": "Second head coordinate is illustrative local z for a 50mm-wide backing plate, not a measured historic size",
+    "horizontalGuideU": [0.245,0.596,0.94],
+    "verticalGuideU": [0.177,0.578,0.958],
+    "verticalOperatingRingU": 0.28,
+    "headCountNote": "Horizontal near-lower head is partly hidden by ring but visible in tight crop. Vertical upper-left is obscured; do not add an unseen sixth head. Circular nose terminals are not counted as screws.",
+    "movementEvidence": "Solid/dashed shaft positions establish sliding movement; metric stroke, stops and receiving keeper details are not established.",
+    "demoTravelMetres": null
+  },
+  "materials": {
+    "secureRelevantAlloyOrPaintCallout": null,
+    "notes": "Section hatching indicates cut solid material, not a verified alloy. HES cast-iron stair/deck descriptions must not be transferred to glazing bars. Neutral metal and glass appearance are inspection choices until other evidence is found."
+  }
+}

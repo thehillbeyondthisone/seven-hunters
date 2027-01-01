@@ -7,6 +7,8 @@ import { GPU } from '../src/engine/gpu/GPU.js';
 import { Texture, RenderTarget } from '../src/engine/gpu/Texture.js';
 import { FullscreenPass } from '../src/engine/render/FullscreenPass.js';
 import { readTexture } from '../src/engine/gpu/Readback.js';
+import { FrameUniforms } from '../src/engine/render/Frame.js';
+import { Matrix4 } from '../src/engine/math/index.js';
 import { shadowModule, ShadowUniforms, setShadowMap } from '../src/engine/render/wgsl/lighting.js';
 
 await GPU.init( { headless: true } );
@@ -37,6 +39,26 @@ const pixels = new Uint8Array( shot.data );
 const levels = new Set( Array.from( { length: 256 }, ( _, x ) => pixels[ x * 4 ] ) );
 assert.ok( levels.size > 80, `a filtered penumbra has smooth sub-texel coverage (${ levels.size } levels)` );
 assert.ok( pixels[ 0 ] < 10 && pixels[ 255 * 4 ] > 245, 'opaque shadow and full light stay distinct' );
+// Place a fully shadowed receiver halfway through the final cascade fade.
+// Hard splits keep the exact visibility until the far plane.
+FrameUniforms.fields.view.value = new Matrix4();
+U.enabled.value = 1;
+U.count.value = 1;
+U.blend.value[ 0 ].set( 0, 10, 2, 2 );
+const split = new FullscreenPass( { label: 'sun cascade selection', modules: [ shadowModule ],
+	colorFormats: [ 'rgba8unorm' ], code: `fn fragment( in: FSIn ) -> vec4f {
+		let P = vec3f( -.6, 0., .5 );
+		let N = vec3f( 0., 0., 1. );
+		return vec4f( sunShadow( P, N, in.pos.xy ), sunShadowPCF( P, N, in.pos.xy ), 0., 1. );
+	}` } );
+for ( const [ fade, distance, expected ] of [ [ 0, 9, 0 ], [ 1, 9, 128 ], [ 0, 10, 255 ], [ 1, 11, 255 ] ] ) {
+	U.fade.value = fade;
+	FrameUniforms.fields.cameraPos.value.z = distance + .5;
+	split.render( { colorViews: [ out.texture ] } );
+	GPU.submit();
+	const values = new Uint8Array( ( await readTexture( out.texture ) ).data );
+	for ( const v of values.slice( 0, 2 ) ) assert.ok( Math.abs( v - expected ) <= 1, `fade ${fade}, distance ${distance}: ${v}` );
+}
 assert.equal( await GPU.device.popErrorScope(), null, 'shadow filtering has no GPU validation errors' );
 console.log( `PASS filtered shadow edge: ${ levels.size } coverage levels without temporal accumulation.` );
 process.exit( 0 );

@@ -1894,6 +1894,7 @@ export class UI {
 		this.onPanelInteract = null; // ( event ) pointerdown on the settings panel or rail
 		this.onPanelToggle = null; // ( open )
 		this.onHelpToggle = null; // ( open )
+		this.book = null; // Seven Hunters' log book (logbook/GameBook.js): H and F1 open it at its settings and controls
 		this.onReplayGuide = null; // (): the fishing game's first-play guide
 		// Opening the panel exits pointer lock so the cursor can reach it.
 		this.releasePointerOnPanel = true;
@@ -2394,7 +2395,8 @@ export class UI {
 		if ( e.code === 'KeyH' ) {
 
 			if ( this._photo ) this.setPhotoMode( false );
-			this.togglePanel();
+			if ( this.book && ! this._panelOpen && ! this.book.debugging ) this.book.pause( 'settings' );
+			else this.togglePanel();
 
 		} else if ( e.code === 'KeyP' ) {
 
@@ -3190,6 +3192,13 @@ export class UI {
 
 		const open = force === undefined ? ! this._help : !! force;
 		if ( open === this._help ) return open;
+		if ( this.book ) {
+
+			this.book.controls();
+			return false;
+
+		}
+
 		this._help = open;
 		const el = this.helpEl;
 		clearTimeout( this._helpT );
@@ -3268,6 +3277,15 @@ export class UI {
 		this.photoHint.classList.add( 'is-on' );
 		clearTimeout( this._photoT );
 		this._photoT = setTimeout( () => this.photoHint.classList.remove( 'is-on' ), 2400 );
+
+	}
+
+	// The log book's main menu stands in for the start overlay: the same state, without its page.
+	holdStart( on ) {
+
+		this._start = on;
+		this.root.classList.toggle( 'is-starting', on );
+		this.startEl.classList.toggle( 'is-on', on );
 
 	}
 
@@ -3380,6 +3398,7 @@ export class UI {
 		ld.status = String( message );
 		if ( ld.statusEl ) ld.statusEl.textContent = ld.status;
 		ld.stopped = true;
+		window.__chart?.error( ld.status );
 
 	}
 
@@ -3421,6 +3440,7 @@ export class UI {
 		ld.shown += ( Math.max( goal, ld.shown ) - ld.shown ) * ( dt > 0 ? 1 - Math.exp( - dt * 9 ) : 0 );
 		if ( ld.fill ) ld.fill.style.transform = `scaleX(${ Math.max( 0.02, ld.shown ).toFixed( 4 ) })`;
 		if ( ld.pct ) ld.pct.textContent = Math.floor( ld.shown * 100 ) + '%';
+		window.__chart?.set( ld.shown * 100 );
 		if ( ld.time ) {
 
 			const s = Math.floor( ( now - ld.t0 ) / 1000 );
@@ -3438,7 +3458,9 @@ export class UI {
 		if ( this._loaderGone ) return this._loaderGone;
 		this.setLoading( 1, 'Ready' );
 		L.classList.remove( 'is-compiling' );
-		L.classList.add( 'tw-hidden' );
+		// (the chart marks the light before it goes)
+		const hold = document.documentElement.classList.contains( 'is-chart' ) && window.__chart?.hold || 0;
+		setTimeout( () => L.classList.add( 'tw-hidden' ), hold );
 		this._loaderGone = new Promise( ( resolve ) => setTimeout( () => {
 
 			if ( this._ld ) {
@@ -3451,7 +3473,7 @@ export class UI {
 			L.style.display = 'none';
 			resolve();
 
-		}, 920 ) );
+		}, 920 + hold ) );
 		return this._loaderGone;
 
 	}

@@ -66,6 +66,14 @@ Some sound cues, morning music and paper-writing recordings are still pending. S
 
 ## Getting started
 
+For the proposed period equipment and material replacements, open the local
+[Keeper's Stores review](public/asset-review/index.html) with the dev server
+running. It includes six orbitable Blender studies, seven material families,
+three Cycles atlas-bake variants, UV and map inspection, period evidence and
+downloadable choices. The candidates remain separate from game assets. See the
+[construction and evidence record](public/asset-review/PARTS.md) for scope and
+verification.
+
 1. Open **[Play Seven Hunters](https://thehillbeyondthisone.github.io/seven-hunters/)** in a browser with WebGPU enabled. Phones and tablets automatically show touch controls; landscape gives you the clearest view.
 2. Let the first load finish. Shader preparation can take a minute or more on some machines. Fresh arrivals prepare the opening scene first, then warm the remaining station shaders during the boat crossing. Continuing an onshore watch prepares the whole scene before play.
 3. Tap or click to begin, then hear the practical handover. **Next remark** on touch or any ordinary key on desktop advances one remark. **Read papers** or **B** opens your packet and pauses the approach. After the handover, **Go to landing** / **Enter** finishes the approach; **Step ashore** / **Enter** leaves the boat.
@@ -199,6 +207,7 @@ npm run test:xr-scene  # Native WebGPU stereo scene checks
 npm run test:pipelines # Shared pipeline correctness, including rendered material colors
 npm run test:loading   # Staged warmup, early landing, binary meshes and pipeline sharing
 npm run test:startup   # Local startup stages and compilation counts (native WebGPU)
+node test/review-game-browser.mjs --profile-startup  # After npm run build, time the crossing and fast landing in Chrome
 ```
 
 The final part of `npm test` requires a working native WebGPU adapter. Story and route checks can also run independently with `node test/demo-story.mjs` and `node test/demo-walk.mjs`. Automated checks do not establish performance, audio quality, or physical headset behavior.
@@ -210,11 +219,20 @@ compiled mesh pipelines when generated WGSL, render state and binding layouts ma
 each material's uniform buffers and textures independent. Flannan also omits the hidden Tidewater
 fishing boat from its render scene, avoiding compilation of its unused materials.
 
-Fresh boat arrivals compile room surfaces and lantern details one at a time after the loading screen
-closes. The landing fade waits for readiness if you skip the crossing early. Saved onshore watches,
-interior previews, VR and benchmark captures retain the full warmup. Use `?warmup=full` to compare;
+Fresh arrivals start with a water shader that handles both open water and the boat hull.
+During the crossing, the game prepares the faster open-water variant, room surfaces, lantern
+details and wet sleeves. Phones handle one background job at a time. Desktops reporting at
+least eight logical processors handle up to three. If you skip the crossing early, the landing
+fade waits for the station. The open-water optimization can finish later. Saved onshore
+watches, interior previews, VR and benchmark
+captures retain the full warmup. Use `?warmup=full` to compare.
 `STARTUP_QUERY='?bench&noAudio&warmup=staged'` exercises staged startup in the native check and reports
 both opening readiness and whole-scene readiness.
+
+The browser profile uses a fresh temporary profile and an isolated preview save with audio off.
+It records time from navigation to the title, playable controls and finished background work,
+plus the time from stepping ashore to regaining control. GPU driver caches can survive a fresh
+browser profile. Run comparisons sequentially, with other GPU work idle.
 
 Vite serves the large authored station and lantern mesh exports as hashed binary assets. The build
 plugin retains the original generated JavaScript for Blender authoring and Node tools, while the

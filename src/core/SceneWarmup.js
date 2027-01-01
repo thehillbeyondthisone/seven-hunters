@@ -24,10 +24,11 @@ export function stageArrivalWarmup( qs, storage = () => globalThis.localStorage 
 
 export class SceneWarmup {
 
-	constructor( handles, { yieldTask = () => new Promise( resolve => setTimeout( resolve, 16 ) ) } = {} ) {
+	constructor( handles, { concurrency = 1, yieldTask = () => new Promise( resolve => setTimeout( resolve, 16 ) ) } = {} ) {
 
 		this.handles = [ ...new Set( handles ) ].filter( h => ! h.pipeline );
 		this.yieldTask = yieldTask;
+		this.concurrency = Number.isInteger( concurrency ) && concurrency > 0 ? concurrency : 1;
 		this.ready = this.handles.length === 0;
 		this.completed = 0;
 		this.promise = null;
@@ -39,17 +40,17 @@ export class SceneWarmup {
 		if ( this.promise ) return this.promise;
 		this.promise = ( async () => {
 
-			// One compile at a time leaves the opening scene responsive, especially on phones.
-			for ( const h of this.handles ) {
+			// Keep a single job on phones. Desktop batches still yield to the
+			// crossing between groups and use the same landing readiness gate.
+			for ( let i = 0; i < this.handles.length; i += this.concurrency ) {
 
-				if ( ! h.pipeline ) {
-
-					await this.yieldTask();
-					await h.start();
-
-				}
-				if ( h.failed || ! h.pipeline ) throw new Error( `Could not prepare ${ h.label }` );
-				this.completed ++;
+				const batch = this.handles.slice( i, i + this.concurrency );
+				await this.yieldTask();
+				await Promise.all( batch.map( async h => {
+					if ( ! h.pipeline ) await h.start();
+					if ( h.failed || ! h.pipeline ) throw new Error( `Could not prepare ${ h.label }` );
+					this.completed ++;
+				} ) );
 
 			}
 			this.ready = true;

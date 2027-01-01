@@ -35,11 +35,14 @@ await app.init( ( p, text ) => {
 const startupMs = Math.round( performance.now() - start );
 const deferred = app.sceneWarmup?.handles.map( h => h.label ) || [];
 await app.ensureSceneReady();
+const stationReadyMs = Math.round( performance.now() - start );
+await app.waterReady;
+if ( app.openWater ) assert.ok( app.openWater.pipeline && app.waterMaterial.hullOverride === null );
 const validation = await GPU.device.popErrorScope();
 if ( validation ) errors.push( validation.message );
 console.log( JSON.stringify( {
 
-	startupMs, wholeSceneMs: Math.round( performance.now() - start ), deferred, stages,
+	startupMs, stationReadyMs, wholeSceneMs: Math.round( performance.now() - start ), deferred, stages,
 	materialVariants: app.engine.meshRenderer.pipelines.size,
 	compiledPipelines: app.engine.meshRenderer.stats.pipelines,
 	synchronousCompiles: GPU.syncCompiles.length, pending: GPU.pendingLabels(), errors,

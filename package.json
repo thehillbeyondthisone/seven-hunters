@@ -21,6 +21,7 @@
     "test:station-atmosphere": "node test/station-atmosphere.mjs && node test/shadow-filter.mjs && node test/sun-shadow-receiver.mjs",
     "test:machinery": "node test/station-atmosphere.mjs && node test/machinery-audio.mjs",
     "test:audio": "node test/audio-sources.mjs && node test/station-atmosphere.mjs && node test/arrival-atmosphere.mjs && node test/island-history.mjs",
+    "test:asset-review": "node test/historical-assets.mjs && node test/sash-bolt.mjs && node test/asset-review.mjs",
     "test:scope": "node test/telescope-lod.mjs && node test/cdlod-seams.mjs && node test/water-dry-land.mjs",
     "test:immersion": "node test/sea-weather.mjs && node test/station-atmosphere.mjs && node test/haze-controls.mjs && node test/fog-easing.mjs && node test/overcast-sky.mjs && node test/shared-gust.mjs && node test/room-air-layout.mjs && node test/room-air-controls.mjs && node test/room-air-defines.mjs && node test/sea-weather-render.mjs && node test/chimney-smoke-render.mjs && node test/station-motes.mjs && node test/room-air-render.mjs",
     "shots:immersion": "node tools/shots/station-immersion.mjs",

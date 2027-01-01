@@ -11,6 +11,7 @@ export class Input {
 		this.keys = new Set();
 		this.pressed = new Set();
 		this.look = { x: 0, y: 0 };
+		this.lookSpeed = 1; // the player's choice (the log book's Look speed), mouse and thumb alike
 		this.wheel = 0;
 		this.mouseDown = false;
 		this.rightDown = false;
@@ -94,7 +95,7 @@ export class Input {
 
 	consumeLook() {
 
-		const l = { x: this.look.x, y: this.look.y };
+		const l = { x: this.look.x * this.lookSpeed, y: this.look.y * this.lookSpeed };
 		this.look.x = 0;
 		this.look.y = 0;
 		return l;

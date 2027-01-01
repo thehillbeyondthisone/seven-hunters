@@ -411,7 +411,7 @@ export class MeshRenderer {
 
 		}
 		// Draws may share a handle while binding different uniform buffers and textures.
-		const p = { handle: shared.handle, bindings: c.bindings, label };
+		const p = { handle: shared.handle, bindings: c.bindings, label, material };
 		this.pipelines.set( key, p );
 		return p;
 

@@ -24,6 +24,15 @@ assert.equal( warmup.ready, true );
 assert.equal( warmup.completed, 4 );
 assert.equal( peak, 1, 'background warmup compiles one pipeline at a time' );
 assert.equal( yielded, 4, 'each compile yields to the scene' );
+peak = yielded = 0;
+const desktop = new SceneWarmup( handles.map( h => ( { ...h, pipeline: null } ) ), {
+	concurrency: 3, yieldTask: async () => { yielded ++; },
+} );
+await desktop.start();
+assert.equal( peak, 3 );
+assert.equal( yielded, 2 );
+assert.equal( desktop.completed, 4 );
+assert.ok( desktop.ready );
 const failed = new SceneWarmup( [ { label: 'broken', failed: true, start: async () => {} } ], { yieldTask: async () => {} } );
 await assert.rejects( failed.start(), /Could not prepare broken/ );
 assert.equal( failed.ready, false );
@@ -35,6 +44,7 @@ const readiness = new Promise( resolve => { finish = resolve; } );
 const story = {
 
 	beat: 'crossing', paused: false, arrival: { ready: true, departure: null }, flags: {},
+	arrivalConversation: { advance: () => false, depart() { assert.equal( placed, 1 ); } },
 	app: { ensureSceneReady: () => readiness },
 	ui: { open: false, fade: async ( text, hold, ready ) => ready() },
 	_placeAtLanding() { placed ++; }, row() {}, setBeat( beat ) { this.beat = beat; }, toast() {},
@@ -59,3 +69,22 @@ assert.equal( failedStory.paused, false );
 assert.equal( failedStory.flags.landed, undefined );
 assert.equal( shownError, true );
 console.log( 'Early skip, duplicate input, landing readiness and failure recovery passed.' );
+
+// The masked ocean program is complete with or without a visible hull.
+// Keep it selected through landing until the open-water program is ready.
+const { App } = await import( '../src/App.js' );
+let finishWater;
+const optional = new Promise( resolve => { finishWater = resolve; } );
+const app = Object.assign( Object.create( App.prototype ), {
+	engine: { meshRenderer: { deferMaterial: () => true } },
+	waterMaterial: { hullOverride: 1 },
+	openWater: { async start() { await optional; this.pipeline = {}; } },
+	sceneWarmup: new SceneWarmup( [] ),
+} );
+app.startSceneWarmup();
+await app.ensureSceneReady();
+assert.equal( app.waterMaterial.hullOverride, 1 );
+assert.equal( app.engine.meshRenderer.deferMaterial, null );
+finishWater();
+await app.waterReady;
+assert.equal( app.waterMaterial.hullOverride, null );

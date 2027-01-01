@@ -1,0 +1,74 @@
+{
+  "pipelineVersion": 2,
+  "assets": [
+    {
+      "id": "oil-can",
+      "resolution": 512,
+      "cyclesSamples": 8,
+      "pipelineVersion": 2,
+      "kind": "Self-baked legacy finish transfer; no separate high-to-low geometry bake",
+      "sourceMaterialQuality": "Original 256px procedural preview swatches; transfer does not add reference detail",
+      "sourceUV": "UVMap",
+      "destinationUV": "BakeUV",
+      "sourceUVPreserved": true,
+      "materialCoordinates": "Explicit preserved source UV; separate packed destination UV",
+      "exportUV": "Single destination UV as TEXCOORD_0; source UV retained in editable library",
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=self occlusion, G=roughness, B=metallic",
+      "occlusionTextureBound": true,
+      "glbBytes": 905716,
+      "triangles": 6520
+    },
+    {
+      "id": "tackle-box",
+      "resolution": 512,
+      "cyclesSamples": 8,
+      "pipelineVersion": 2,
+      "kind": "Self-baked legacy finish transfer; no separate high-to-low geometry bake",
+      "sourceMaterialQuality": "Original 256px procedural preview swatches; transfer does not add reference detail",
+      "sourceUV": "UVMap",
+      "destinationUV": "BakeUV",
+      "sourceUVPreserved": true,
+      "materialCoordinates": "Explicit preserved source UV; separate packed destination UV",
+      "exportUV": "Single destination UV as TEXCOORD_0; source UV retained in editable library",
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=self occlusion, G=roughness, B=metallic",
+      "occlusionTextureBound": true,
+      "glbBytes": 1659036,
+      "triangles": 8556
+    },
+    {
+      "id": "watch-slate",
+      "resolution": 512,
+      "cyclesSamples": 8,
+      "pipelineVersion": 2,
+      "kind": "Self-baked legacy finish transfer; no separate high-to-low geometry bake",
+      "sourceMaterialQuality": "Original 256px procedural preview swatches; transfer does not add reference detail",
+      "sourceUV": "UVMap",
+      "destinationUV": "BakeUV",
+      "sourceUVPreserved": true,
+      "materialCoordinates": "Explicit preserved source UV; separate packed destination UV",
+      "exportUV": "Single destination UV as TEXCOORD_0; source UV retained in editable library",
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=self occlusion, G=roughness, B=metallic",
+      "occlusionTextureBound": true,
+      "glbBytes": 798292,
+      "triangles": 2328
+    }
+  ]
+}

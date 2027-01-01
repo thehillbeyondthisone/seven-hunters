@@ -15,6 +15,13 @@ const parent = new Group(), rower = await new Boatman( parent ).load(), camera =
 const oars = [ -1, 1 ].map( side => { const g = new Group(); g.position.set( side * 1.16, 1.25, -.65 ); parent.add( g ); return g; } );
 assert.equal( rower.model.joints, 80 );
 assert.equal( rower.model.meshes.length, 10 );
+assert.equal( new Set( rower.model.materials.map( m => m.surface ) ).size, 1, 'one surface program for all boatman finishes' );
+for ( const m of rower.model.materials ) {
+ const plain = /horn|nape skin|grey/.test( m.name );
+ assert.equal( m.uniforms.skinMaps.value, plain ? 0 : 7, m.name );
+ assert.equal( m.uniforms.isSkin.value, /head|hands|nape skin/.test( m.name ) ? 1 : 0, m.name );
+ if ( !plain ) assert.equal( m.uniforms.skinNormalScale.value, /head|hands/.test( m.name ) ? 1 : /knitted/.test( m.name ) ? .85 : .45 );
+}
 assert.equal( rower.model.gltf.nodes.filter( n => n.mesh !== undefined ).length, 2, 'export contains only the near/far character' );
 const manifest = JSON.parse(readFileSync(resolve('public/models/characters/boatman-manifest.json'),'utf8'));
 assert.equal(manifest.tailoring_pass,2);

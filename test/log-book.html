@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<title>Log book states (dev)</title>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playwrite+GB+S:wght@100..400&family=Italianno&family=Old+Standard+TT:wght@700&display=swap" />
+	<link rel="stylesheet" href="/src/ui/ui.css" />
+	<link rel="stylesheet" href="/src/story/story.css" />
+	<style>
+		html, body { margin: 0; height: 100%; overflow: hidden; background: #050302; }
+		#game { position: fixed; inset: 0; background: url(/ui/keyart-flannan.jpg) center/cover; }
+		#game button { position: absolute; right: 14px; top: 50px; width: 52px; height: 52px; }
+	</style>
+</head>
+<body>
+	<!-- Dev page: the log book (src/ui/logbook) without the game.
+	     ?state=saved | long | first | failed | game | paused | pausedlong | unsaved
+	     &open=settings | controls  &p=page  &touch  &still (no writing in)  &calm (no page turn either)  &slow=4000  &hold=ms before the dark lifts -->
+	<div id="game"><button type="button" aria-label="Pause">II</button></div>
+	<script type="module">
+		import { LogBook } from '/src/ui/logbook/LogBook.js';
+		const q = new URLSearchParams( location.search );
+		const LONG = 'Gallan Head is calling. Take the telescope from the lantern’s sill, then use the signal lamp on the outside balcony.';
+		const duty = ( s ) => /long/.test( s ) ? LONG : 'Keep the watch.';
+		const SHORT_LOG = [ [ '13.40', 'Landed at the east landing from Hesperus. The boat went back. Instructions await at the station.' ], [ '15.10', 'Lamp lit.' ], [ '15.12', 'Machine set going.' ], [ '16.24', 'Gallan Head showing a light.' ], [ '17.02', 'Signals exchanged with Gallan Head.' ] ];
+		const LONG_LOG = [ [ '18.05', 'Machine wound before the evening round.' ], [ '20.40', 'Smoke observed from the kitchen chimney during the evening round. Embers remained beneath the ash on return.' ] ];
+
+		// the twelve settings, on plain values
+		const percent = ( v ) => Math.round( v * 100 ) + '%';
+		const values = { guidance: true, bob: true, look: 1, fov: 62, sound: true, volume: 0.8, exposure: 0, blur: 0.5, auto: true, scale: 1, aa: 3, shadows: true };
+		const words = {
+			guidance: { t: 'Objective markers', note: 'A small marker for the next task, and an arrow at the edge of the screen.' },
+			bob: { t: 'Camera bob', note: 'Head movement while you walk and climb the tower.' },
+			look: { t: 'Look speed', min: 0.25, max: 2.5, step: 0.05, f: percent, note: 'How far the view turns when you move the mouse.' },
+			fov: { t: 'Field of view', min: 35, max: 100, step: 1, f: ( v ) => v + '°', note: 'How much you can see at once. Wider shows more, but everything looks smaller.' },
+			sound: { t: 'Sound', note: 'Turns all sound on or off.' },
+			volume: { t: 'Volume', min: 0, max: 1, step: 0.05, f: percent, note: 'How loud everything is.' },
+			exposure: { t: 'Brightness', min: - 3, max: 3, step: 0.1, stride: 2, f: ( v ) => ( v > 0 ? '+' : v < 0 ? '−' : '' ) + Math.abs( v ).toFixed( 1 ), note: 'Raise it if the night is too dark to see by.' },
+			blur: { t: 'Motion blur', min: 0, max: 1, step: 0.05, f: ( v ) => v ? Math.round( v * 360 ) + '°' : 'Off', note: 'Blurs the picture as it moves. 180° looks like film.' },
+			auto: { t: 'Automatic resolution', note: 'Draws the picture less finely when the game runs slowly, and finely again when there is room.' },
+			scale: { t: 'Render scale', min: 0.5, max: 1, step: 0.05, f: percent, note: 'How finely the picture is drawn. Lower runs faster but looks softer. Moving it turns automatic resolution off.' },
+			aa: { t: 'Smooth edges', o: [ 'Off', '2×', '4×', '8×', '16×' ], note: 'Smooths jagged edges. Higher is steadier, but takes a moment longer to settle.' },
+			shadows: { t: 'Shadows', note: 'Shadows in the picture. Without them the game runs faster.' },
+		};
+		const choices = Object.fromEntries( Object.entries( words ).map( ( [ k, w ] ) => [ k, { ...w, was: values[ k ], get: () => values[ k ], set: ( v ) => { values[ k ] = v; if ( k === 'scale' ) values.auto = false; } } ] ) );
+
+		const touch = q.has( 'touch' ) || matchMedia( '(pointer: coarse)' ).matches;
+		const book = window.book = new LogBook( { touch, choices, pictures: '/ui/logbook/', slow: + q.get( 'slow' ), still: q.has( 'calm' ), hold: + q.get( 'hold' ) } );
+		const page = window.page = { state: q.get( 'state' ) || 'saved', playing: false, values, show };
+		const paused = ( s ) => ( { when: s === 'pausedlong' ? 'Saturday 5th January 1901, 21.15' : 'Thursday 3rd January 1901, 17.20', duty: duty( s ), log: s === 'pausedlong' ? LONG_LOG : SHORT_LOG, saved: s !== 'unsaved', kept: true } );
+		function pause( chapter ) { if ( page.playing ) { page.playing = false; book.pause( paused( page.state ), chapter ); } }
+		function play() { if ( ! /pause|unsaved/.test( page.state ) ) page.state = 'paused'; page.playing = true; book.close(); }
+		function show( s ) {
+			page.state = s;
+			page.playing = false;
+			if ( s === 'game' ) { page.state = 'paused'; page.playing = true; if ( book.isOpen ) book.close(); return; }
+			if ( /pause|unsaved/.test( s ) ) book.pause( paused( s ) );
+			else book.title( { failed: s === 'failed' && 'The watch could not be opened. Reload the page to try again.', saved: s !== 'first' && { when: 'Thursday 3rd January 1901, 17.20', duty: duty( s ) } }, { write: ! q.has( 'still' ) && ! q.has( 'calm' ) } );
+		}
+		book.on = {
+			begin: ( choice ) => book.leave( choice === 'continue' ? 'Returning to the watch…' : '' ).then( () => { page.playing = true; page.state = 'paused'; book.lift(); } ),
+			resume: play,
+			menu: () => book.leave( '', true ).then( () => show( 'saved' ) ),
+		};
+		document.querySelector( '#game button' ).onclick = () => pause();
+		window.addEventListener( 'keydown', ( e ) => { const c = { Escape: '', h: 'settings', F1: 'controls' }[ e.key ]; if ( c !== undefined && ! e.repeat ) { e.preventDefault(); pause( c ); } } );
+		await book.ready;
+		show( page.state );
+		if ( q.has( 'open' ) ) await book.openPage( q.get( 'open' ), + q.get( 'p' ) || 0 );
+		window.ready = 1;
+	</script>
+</body>
+</html>

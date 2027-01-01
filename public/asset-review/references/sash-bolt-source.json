@@ -1,0 +1,32 @@
+{
+  "title": "Flannan Isles Lighthouse original lantern: sash and parapet-door bolt evidence",
+  "inspected": "2026-12-06",
+  "sourcePage": "https://9001.lt/1900/",
+  "archivePointer": "https://www.trove.scot/place/171215",
+  "archiveStatus": "Archive master and accession not verified; public archive endpoint returned HTTP 403",
+  "attribution": "Engineering sheets headed Northern Lights / Flannan Isles Lighthouse, reproduced by 9001.lt; engineer signature present but exact date and original archive attribution unresolved",
+  "rights": "Reference image rights not established; study reference only, not used as an asset texture",
+  "dateNote": "Mirror dates the sheets 1895; do not state this as independently verified",
+  "files": [
+    {
+      "file": "sash-bolt-sheet-01.jpg",
+      "source": "https://9001.lt/1900/img/1895_01.jpg",
+      "width": 1512,
+      "height": 1080,
+      "modifications": "None; unchanged local study copy"
+    },
+    {
+      "file": "sash-bolt-sheet-04.jpg",
+      "source": "https://9001.lt/1900/img/1895_04.jpg",
+      "width": 1491,
+      "height": 1080,
+      "modifications": "None; unchanged local study copy"
+    },
+    {"file": "upper-sash.png", "parent": "sash-bolt-sheet-04.jpg", "cropPixels": [505,150,355,810], "modifications": "Cropped for inspection, enlarged 3x nearest neighbour; no generated enhancement"},
+    {"file": "lower-sash.png", "parent": "sash-bolt-sheet-04.jpg", "cropPixels": [195,640,325,385], "modifications": "Cropped for inspection, enlarged 3x nearest neighbour; no generated enhancement"},
+    {"file": "bolts.png", "parent": "sash-bolt-sheet-04.jpg", "cropPixels": [880,135,560,420], "modifications": "Cropped for inspection, enlarged 3x nearest neighbour; no generated enhancement"},
+    {"file": "astragal.png", "parent": "sash-bolt-sheet-04.jpg", "cropPixels": [275,405,255,265], "modifications": "Cropped for inspection, enlarged 3x nearest neighbour; no generated enhancement"}
+  ],
+  "scope": "Upper hourglass sash, separate lower triangular sash, separate horizontal and vertical parapet-door drift bolts. Bolts are not identified as sash fasteners.",
+  "measurementStatus": "Normalized drawing proportions can be traced. Fractional dimension numerals, physical scale, metal alloy and painted finish remain unresolved."
+}

@@ -1,4 +1,5 @@
 import { GateWorkProps } from '../world/flannan/GateWorkProps.js';
+import { touchInstruction } from '../mobile/MobileOptions.js';
 import { Vector3, MathUtils } from '../engine/math/index.js';
 import { Interact } from './Interact.js';
 import { StoryUI } from './StoryUI.js';
@@ -235,16 +236,29 @@ export class Story {
 		this.titleView = active;
 		this.ui.setHUD( ! active );
 		if ( active ) {
-			this._titleFov = this.app.camera.fov;
 			this.app.player.busy = true;
 			this._titleCamera();
 		} else {
 			this.app.player.busy = false;
-			this.app.camera.fov = this._titleFov ?? this.baseFov;
+			this.app.camera.fov = this.baseFov;
 			this.app.camera.updateProjectionMatrix();
 		}
 		this.app.cameraCut?.();
 	}
+
+	// What the main menu and the saved-watch page say about the watch that is waiting (null: none).
+	savedSummary( saved = this.app.qs?.has( 'signalLampPreview' ) ? null : this.loadSave() ) {
+
+		return saved && {
+			date: this.dayText( saved.h ), time: clockText( saved.h ),
+			objective: saved.objective || S.GOALS[ saved.beat ] || '',
+			entry: saved.rows?.at( -1 )?.[ 1 ] || '',
+		};
+
+	}
+
+	get timeText() { return clockText( this.h ); }
+	dutyText( text ) { return this.app.isMobile ? touchInstruction( text ) : text; }
 
 	_titleCamera() {
 		const cam = this.app.camera;
@@ -254,18 +268,15 @@ export class Story {
 		cam.updateProjectionMatrix();
 	}
 
-	async start() {
+	// choice: 'continue' or 'new' when the main menu has already asked; otherwise a saved watch asks here.
+	async start( choice = null ) {
 		if ( this.titleView ) this.setTitleView( false );
 
 		// This direct study route always offers a fresh lamp, in its own save namespace.
 		const saved = this.app.qs?.has( 'signalLampPreview' ) ? null : this.loadSave();
 		if ( saved ) {
 
-			const v = await this.ui.savedWatch( {
-				date: this.dayText( saved.h ), time: clockText( saved.h ),
-				objective: saved.objective || S.GOALS[ saved.beat ] || '',
-				entry: saved.rows?.at( -1 )?.[ 1 ] || '',
-			} );
+			const v = choice ?? await this.ui.savedWatch( this.savedSummary( saved ) );
 			if ( v !== 'new' ) {
 
 				if ( saved.beat !== 'crossing' ) await this.app.ensureSceneReady?.();
@@ -1022,7 +1033,7 @@ export class Story {
 		if ( this.arrivalConversation?.active && ! this.paused && ! this.ui.open && ! this.app.mobile?.paused
 			&& ! this.app.freeCam && ! this.app.ui?.ui?.photoMode && ! this.app.ui?.ui?.panelOpen && this.app.input?.enabled !== false
 			&& ! globalThis.document?.hidden && ! e.repeat && ! e.ctrlKey && ! e.metaKey && ! e.altKey
-			&& ! /^(Escape|Backquote|Tab|Shift|Control|Alt|Meta|CapsLock|F\d)/.test( e.code )
+			&& ! /^(Escape|Backquote|Tab|KeyH|Shift|Control|Alt|Meta|CapsLock|F\d)/.test( e.code )
 			&& ! e.target?.closest?.( 'input, select, textarea, button, [contenteditable=true]' ) ) {
 			e.preventDefault(); e.stopImmediatePropagation?.();
 			this._advanceArrival();
@@ -1221,9 +1232,16 @@ export class Story {
 
 	}
 
+	// the watch so far, as [ time, entry ]
+	logLines() {
+
+		return this.rows.filter( ( [ , text ] ) => ! /light seen on Eilean Tighe/i.test( text ) ).sort( ( a, b ) => a[ 0 ] - b[ 0 ] ).map( ( [ h, t ] ) => [ clockText( h ), t ] );
+
+	}
+
 	_journalRows() {
 
-		const rows = this.rows.filter( ( [ , text ] ) => ! /light seen on Eilean Tighe/i.test( text ) ).sort( ( a, b ) => a[ 0 ] - b[ 0 ] ).map( ( [ h, t ] ) => [ clockText( h ), t ] );
+		const rows = this.logLines();
 		// the three o'clock line on the slate, chalked in the small hours: copied fair with the rest
 		if ( this.obs[ 27 ] ) {
 
@@ -1409,20 +1427,22 @@ export class Story {
 		return data;
 	}
 
+	// true once the watch is written down
 	save() {
-		if ( this.cutsceneReview?.active ) return;
+		if ( this.cutsceneReview?.active ) return false;
 		this.morning?.beforeSave(); this.saveT = 0;
-		if ( this.beat === 'intro' || this.beat === 'end' ) return;
+		if ( this.beat === 'intro' || this.beat === 'end' ) return false;
 		const safety = this.app.keeperSafety;
-		if ( safety?.active && ! safety.canCheckpoint ) return;
+		if ( safety?.active && ! safety.canCheckpoint ) return false;
 		const data = this._snapshot();
 		if ( safety?.active ) this.safeCheckpoint = JSON.parse( JSON.stringify( data ) );
 		if ( this.safeCheckpoint ) data.safeCheckpoint = this.safeCheckpoint;
 		try {
 
 			localStorage.setItem( this.saveKey, JSON.stringify( data ) );
+			return true;
 
-		} catch ( e ) { /* private mode: no save */ }
+		} catch ( e ) { return false; /* private mode: no save */ }
 
 	}
 

@@ -130,7 +130,7 @@ export class MobileControls {
 
 	start() { this.started = true; }
 	resumeAudio() { this.app.audio?.resume(); }
-	get paused() { const ui = this.app.ui.ui; return this.menuOpen || !! this.app.devMenu?.open || ui.panelOpen || ! ui.helpEl.hidden; }
+	get paused() { const ui = this.app.ui.ui; return this.menuOpen || !! this.app.book?.paused || !! this.app.devMenu?.open || ui.panelOpen || ! ui.helpEl.hidden; }
 	get available() { const s = this.app.story; return this.started && ! this.paused && ! s?.paused && ! s?.ui.open && ! s?.islandReveal?.active && ! s?.lampStudy?.active && s?.beat !== 'intro' && s?.beat !== 'end' && ! this.app.ui.ui.photoMode; }
 
 	setDrawer( open ) {
@@ -210,6 +210,14 @@ export class MobileControls {
 	refreshSound() { const audio = this.app.audio; const b = this.menu.querySelector( '[data-menu="sound"]' ); b.textContent = audio?.muted ? 'Turn sound on' : 'Mute sound'; b.disabled = ! audio; }
 	refreshBob() { const b = this.menu.querySelector( '[data-menu="bob"]' ), on = this.app.settings.cameraBob !== false; b.textContent = `Camera bob: ${ on ? 'On' : 'Off' }`; b.setAttribute( 'aria-pressed', String( on ) ); }
 	pause( open ) {
+		const book = this.app.book;
+		if ( book ) {
+			this.resetGestures(); this.setDrawer( false );
+			if ( ! open ) book.resume();
+			// (over a story page or the debug menu the book stays shut, but the watch is still kept)
+			else if ( ! book.pause( '', { force: true } ) && book.playing && ! book.paused ) this.app.story.save();
+			return;
+		}
 		this.menuOpen = open; this.menu.hidden = ! open; this.resetGestures(); this.setDrawer( false );
 		if ( open ) {
 			const story = this.app.story;

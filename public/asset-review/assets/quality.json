@@ -1,0 +1,220 @@
+{
+  "generator": "AnyMachine-inspired scripted Blender reconstruction studies; period sources establish object types, details/dimensions remain interpretations. Preview tile maps, not production bakes.",
+  "materials": [
+    {
+      "id": "pine",
+      "label": "Timber / restrained pine grain",
+      "resolution": 256,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=unused 1, G=roughness, B=metallic",
+      "seamless": true
+    },
+    {
+      "id": "tin",
+      "label": "Tinned sheet / rolled seams",
+      "resolution": 256,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=unused 1, G=roughness, B=metallic",
+      "seamless": true
+    },
+    {
+      "id": "iron",
+      "label": "Maintained iron / fine casting grain",
+      "resolution": 256,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=unused 1, G=roughness, B=metallic",
+      "seamless": true
+    },
+    {
+      "id": "rope",
+      "label": "Natural fibre / directional twist",
+      "resolution": 256,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=unused 1, G=roughness, B=metallic",
+      "seamless": true
+    },
+    {
+      "id": "slate",
+      "label": "Writing slate / fine cleavage",
+      "resolution": 256,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=unused 1, G=roughness, B=metallic",
+      "seamless": true
+    },
+    {
+      "id": "limewash",
+      "label": "Limewash / fine brush and plaster",
+      "resolution": 256,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=unused 1, G=roughness, B=metallic",
+      "seamless": true
+    },
+    {
+      "id": "bristle",
+      "label": "Natural bristle / fine fibres",
+      "resolution": 256,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "OpenGL +Y tangent space",
+      "metalRoughChannels": "R=unused 1, G=roughness, B=metallic",
+      "seamless": true
+    },
+    {
+      "id": "sash-atlas",
+      "label": "Sash and drift bolts / shared geometry bake",
+      "resolution": 2048,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "MikkTSpace OpenGL +Y; exported tangent xyzw",
+      "metalRoughChannels": "R=AO, G=roughness, B=metallic",
+      "seamless": false
+    },
+    {
+      "id": "sash-glass",
+      "label": "Clear glazing inspection swatch",
+      "resolution": 16,
+      "maps": [
+        "basecolor",
+        "normal",
+        "metalrough"
+      ],
+      "normalConvention": "Flat +Y",
+      "metalRoughChannels": "R=1, G=roughness, B=metallic",
+      "seamless": true
+    }
+  ],
+  "assets": [
+    {
+      "id": "oil-can",
+      "triangles": 6520,
+      "sizeMetres": [
+        0.3329,
+        0.2781,
+        0.174
+      ],
+      "parts": 33,
+      "invalidUVs": 0,
+      "uvPolicy": "Smart projected with 2.5% island margin per component; shared tile textures; component islands may overlap each other intentionally.",
+      "glbBytes": 425912
+    },
+    {
+      "id": "tackle-box",
+      "triangles": 8556,
+      "sizeMetres": [
+        0.5556,
+        0.3555,
+        0.4018
+      ],
+      "parts": 66,
+      "invalidUVs": 0,
+      "uvPolicy": "Smart projected with 2.5% island margin per component; shared tile textures; component islands may overlap each other intentionally.",
+      "glbBytes": 1410396
+    },
+    {
+      "id": "rope-coil",
+      "triangles": 22416,
+      "sizeMetres": [
+        0.4011,
+        0.052,
+        0.3865
+      ],
+      "parts": 6,
+      "invalidUVs": 0,
+      "uvPolicy": "Smart projected with 2.5% island margin per component; shared tile textures; component islands may overlap each other intentionally.",
+      "glbBytes": 1360064
+    },
+    {
+      "id": "keeper-stool",
+      "triangles": 1184,
+      "sizeMetres": [
+        0.36,
+        0.4513,
+        0.36
+      ],
+      "parts": 9,
+      "invalidUVs": 0,
+      "uvPolicy": "Smart projected with 2.5% island margin per component; shared tile textures; component islands may overlap each other intentionally.",
+      "glbBytes": 239100
+    },
+    {
+      "id": "service-brush",
+      "triangles": 2896,
+      "sizeMetres": [
+        0.3,
+        0.0737,
+        0.068
+      ],
+      "parts": 92,
+      "invalidUVs": 0,
+      "uvPolicy": "Smart projected with 2.5% island margin per component; shared tile textures; component islands may overlap each other intentionally.",
+      "glbBytes": 577400
+    },
+    {
+      "id": "watch-slate",
+      "triangles": 2328,
+      "sizeMetres": [
+        0.18,
+        0.0145,
+        0.259
+      ],
+      "parts": 12,
+      "invalidUVs": 0,
+      "uvPolicy": "Smart projected with 2.5% island margin per component; shared tile textures; component islands may overlap each other intentionally.",
+      "glbBytes": 596768
+    },
+    {
+      "id": "sash-bolt",
+      "parts": 20,
+      "triangles": 21854,
+      "sizeMetres": [
+        2.415,
+        2.863653,
+        0.05151
+      ],
+      "resolution": 2048,
+      "invalidUVs": 0,
+      "uvPolicy": "Construction-aligned source UVs in metres; distinct globally packed BakeUV; shared consistent atlas density; source UV preservation asserted.",
+      "normalPolicy": "MikkTSpace tangent normal from isolated high/low pairs, 2.5mm cage, 6mm max ray. Fine recessed screw slots and edge rounding; no noise bump.",
+      "physicalScale": "Illustrative 1 m upper-frame width. Fractional dimensions cannot be read securely; not a measured replica.",
+      "finish": "Neutral coating and clean metal inspection proposal; alloy and paint are not documented.",
+      "glbBytes": 2730812,
+      "cyclesSamples": 32
+    }
+  ]
+}

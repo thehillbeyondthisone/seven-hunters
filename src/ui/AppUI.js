@@ -238,6 +238,7 @@ export class AppUI {
 		view.addSlider( { label: 'Field of view', object: s, key: 'fov', min: 35, max: 100, step: 1, unit: '°', onChange: ( v ) => {
 
 			app.camera.fov = v;
+			if ( app.story ) app.story.baseFov = v; // (what the telescope comes back to)
 			app.camera.updateProjectionMatrix();
 
 		} } );

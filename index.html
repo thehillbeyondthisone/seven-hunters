@@ -8,12 +8,15 @@
 	<script>
 		// ?setting=tidewater: the island fishing game this began as (its own loader text and key art)
 		if ( /[?&]setting=tidewater\b/.test( location.search ) ) document.documentElement.classList.add( 'is-tidewater' );
+		// the story itself loads under the chart (public/ui/chart); studies, explorations and VR keep the plain loader
+		else if ( ! /[?&](\w*Preview|playground|disco|devWeapons|simulation|seaDread|vr|bench|nostory)\b/.test( location.search ) ) document.documentElement.classList.add( 'is-chart' );
 	</script>
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Caveat+Brush&family=Kalam:wght@400;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet" />
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Caveat+Brush&family=Kalam:wght@400;700&family=IM+Fell+English:ital@0;1&family=Playwrite+GB+S:wght@100..400&family=Italianno&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
 	<link rel="stylesheet" href="/src/ui/ui.css" />
 	<link rel="stylesheet" href="/src/story/story.css" />
+	<link rel="stylesheet" href="/ui/chart/chart.css" />
 	<style>
 		html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
 		#app, #app canvas { display: block; }
@@ -31,7 +34,7 @@
 	<div id="fps">-- fps</div>
 	<div id="loader" role="status" aria-live="polite" aria-label="Loading">
 		<img class="loader-art tw-only" src="ui/keyart-720.jpg" srcset="ui/keyart-720.jpg 1280w, ui/keyart.jpg 2560w" sizes="100vw" alt="" decoding="async" onload="this.classList.add('is-in')" />
-		<img class="loader-art sh-only" src="ui/keyart-flannan.jpg" alt="" decoding="async" fetchpriority="high" onload="this.classList.add('is-in')" onerror="this.remove()" />
+		<img class="loader-art sh-only" src="ui/keyart-flannan.jpg" alt="" decoding="async" loading="lazy" onload="this.classList.add('is-in')" onerror="this.remove()" />
 		<div class="loader-scrim"></div>
 		<div class="loader-inner">
 			<div class="loader-brand">
@@ -73,6 +76,7 @@
 			</div>
 		</div>
 	</div>
+	<script src="/ui/chart/chart.js"></script>
 	<script type="module" src="/src/main.js"></script>
 </body>
 </html>

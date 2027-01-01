@@ -1,4 +1,5 @@
 import { KeeperHands } from './player/KeeperHands.js';
+import { Boatman } from './world/boat/Boatman.js';
 import { Vector3, Euler, Color, MathUtils, Mesh } from './engine/index.js';
 import { GPU } from './engine/gpu/GPU.js';
 import { SunShadows } from './engine/render/Shadows.js';
@@ -168,6 +169,12 @@ export class App {
 		};
 		await progress( 0.02, 'Starting WebGPU…' );
 		const engine = this.engine = new Engine( document.getElementById( 'app' ) );
+		// These fetches and CPU decoders are independent of the GPU device.
+		// Observe early rejections now, then propagate them at the normal await.
+		const island = this.setting.key === 'flannan' ? loadFlannanData() : null;
+		const rower = island && Boatman.loadAsset();
+		island?.catch( () => {} );
+		rower?.catch( () => {} );
 		await engine.init( { xrCompatible: vrPreview && qs.get( 'xrBackend' ) !== 'webgl' && typeof globalThis.XRGPUBinding === 'function' } );
 		// systems take `renderer` first as in the three.js version: it is the Engine now (GPU access is global)
 		const renderer = engine;
@@ -219,7 +226,7 @@ export class App {
 		await progress( 0.06, 'Shaping the island…' );
 		// ?setting=flannan: Eilean Mòr from the real DEM, the light station on it and the coasts seen from
 		// it (src/world/flannan); otherwise Tidewater's volcanic island and its village
-		this.flannan = this.setting.key === 'flannan' ? await loadFlannanData() : null;
+		this.flannan = await island;
 		this.terrainData = this.flannan ? new FlannanTerrainData( this.flannan.grids.island ) : new TerrainData();
 		this.colliders = new Colliders();
 		// the village flattens building pads into the heightmap: build it before any terrain
@@ -229,8 +236,9 @@ export class App {
 		// the lens, the doors and gate, the lantern's glass (they move: meshes of their own)
 		if ( this.flannan ) assembleStation( this.village );
 		if ( this.flannan ) setFloorContacts( this.village.materials.stationFloor, this.colliders.boxes, TOWER.floor );
-		if ( this.flannan ) this.stationInterior = await loadInteriorArchive( this.village );
-		if ( this.flannan ) this.weatherInstruments = await loadWeatherInstruments( this.village );
+		if ( this.flannan ) [ this.stationInterior, this.weatherInstruments ] = await Promise.all( [
+			loadInteriorArchive( this.village ), loadWeatherInstruments( this.village ),
+		] );
 		if ( this.flannan && this.isArrivalAtmosphere ) this.village.materials.landingConcrete.uniforms.arrivalDetail.value = 1;
 		if ( this.flannan && ! qs.has( 'noVeg' ) ) this.sward = new FlannanSward( { scene, terrain: this.terrainData, village: this.village, profile: questRendering && qs.get( 'grass' ) !== 'desktop' ? QUEST_SWARD : SWARD } );
 		if ( ! qs.has( 'noVeg' ) && ! this.flannan ) {
@@ -554,7 +562,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		if ( this.flannan ) {
 			this.arrival = new BoatArrival( this );
 			await progress( 0.33, 'Preparing the boatman…' );
-			await this.arrival.boatman.load();
+			await this.arrival.boatman.load( await rower );
 		}
 		if ( this.flannan ) {
 
@@ -673,7 +681,10 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		await progress( 0.36, 'Compiling shaders…', 0.95 );
 		if ( this.flannan && stageArrivalWarmup( qs ) ) {
 
-			engine.meshRenderer.deferMaterial = ( material, pass ) => pass.kind !== 'depth' && material.userData.warmup === 'station';
+			engine.meshRenderer.deferMaterial = ( material, pass ) => pass.kind !== 'depth' && (
+				material.userData.warmup === 'station' ||
+				( material === this.waterMaterial && material._hull && material.hullOverride === 0 )
+			);
 
 		}
 		this.handLampShadows?.prepare( this.scene );
@@ -685,26 +696,46 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 			await GPU.queue.onSubmittedWorkDone();
 
 		}
-		if ( engine.meshRenderer.deferMaterial ) this.sceneWarmup = new SceneWarmup( [ ...engine.meshRenderer.pipelines.values() ].map( p => p.handle ) );
+		if ( engine.meshRenderer.deferMaterial ) {
+			const parallel = ! this.isMobile && navigator.hardwareConcurrency >= 8;
+			const pipelines = [ ...engine.meshRenderer.pipelines.values() ];
+			// Only the discard-free water variant is optional. Never make
+			// landing wait for a performance optimization with identical output.
+			this.openWater = pipelines.find( p => p.material === this.waterMaterial && ! p.handle.promise && ! p.handle.pipeline )?.handle;
+			const required = pipelines.map( p => p.handle ).filter( h => h !== this.openWater );
+			this.sceneWarmup = new SceneWarmup( required, { concurrency: parallel ? 3 : 1 } );
+		}
 
 	}
 
 	startSceneWarmup() {
 
-		// Keep the rejection handled while the player reads; ensureSceneReady reports it at the gate.
-		this.sceneWarmup?.start().then( () => {
+		if ( ! this.sceneWarmup || this.stationReady ) return;
+		this.stationReady = this.sceneWarmup.start().then( async () => {
 
 			this.engine.meshRenderer.deferMaterial = null;
+			await GPU.pipelinesReady();
 
-		}, error => console.error( 'Scene warmup:', error ) );
+		} );
+		// Keep the rejection handled while the player reads. The landing
+		// awaits stationReady directly, so it still reports required failures.
+		this.waterReady = this.stationReady.then( async () => {
+
+			if ( this.openWater ) {
+				await this.openWater.start();
+				if ( ! this.openWater.pipeline ) return;
+			}
+			this.waterMaterial.hullOverride = null;
+
+		} ).catch( error => console.error( 'Scene warmup:', error ) );
 
 	}
 
 	async ensureSceneReady() {
 
-		await this.sceneWarmup?.start();
-		this.engine.meshRenderer.deferMaterial = null;
-		await GPU.pipelinesReady();
+		if ( ! this.sceneWarmup ) return GPU.pipelinesReady();
+		this.startSceneWarmup();
+		return this.stationReady;
 
 	}
 
@@ -757,7 +788,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 		}
 
-		this.waterMaterial.hullOverride = null;
+		// The masked shader already checks hullActive per draw. It works in
+		// either view while the faster, discard-free variant compiles.
+		this.waterMaterial.hullOverride = mr.deferMaterial && this.waterMaterial._hull ? 1 : null;
 		mr.precompiling = false;
 		this.refraction.enabled = refr;
 		await GPU.pipelinesReady();

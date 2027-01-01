@@ -557,12 +557,14 @@ export function composeShader( { modules = [], bindings = {}, code = '', defines
 	// all its helpers, used or not; WebGPU only needs layout entries for the resources an entry point
 	// statically uses, and the per-stage limits count layout entries (16 sampled and 4 storage
 	// textures on adapters with the default limits, e.g. software renderers and some mobile GPUs).
-	// They stay declared, so the helpers that use them still compile.
+	// Keep declaration order stable even for resources absent from the layout.
 	let all = '';
-	for ( const m of mods ) all += m.code + '\n';
+	for ( const m of mods ) all += `// ---- ${ m.name }\n${ m.code }\n`;
 	const full = preprocess( all + code, defines );
+	const body = full.replace( /\/\/[^\n]*/g, '' );
+	const functions = indexFunctions( body );
 	const reach = new Map();
-	for ( const e of full.matchAll( /@(?:vertex|fragment|compute)\b[^{;]*?\bfn\s+([A-Za-z_]\w*)/g ) ) if ( ! reach.has( e[ 1 ] ) ) reach.set( e[ 1 ], reachableIdentifiers( full, e[ 1 ] ) );
+	for ( const [ name, fn ] of functions ) if ( fn.entry ) reach.set( name, reachableIdentifiers( body, name, functions ) );
 	const unused = new Set();
 	if ( reach.size ) for ( const k in specs ) if ( ! [ ...reach.values() ].some( ( used ) => used.has( k ) ) ) unused.add( k );
 
@@ -624,14 +626,29 @@ export function composeShader( { modules = [], bindings = {}, code = '', defines
 	src += structs.map( ( s ) => s.wgsl ).join( '\n' ) + '\n';
 	src += g0.declarations( 0 ) + '\n';
 	src += set.declarations( 1 ) + '\n';
-	for ( const m of mods ) src += `// ---- ${ m.name }\n${ m.code }\n`;
-	src += code;
-	return { code: preprocess( src, defines ), bindings: set, group0: g0, modules: mods };
+	src = preprocess( src, defines );
+	// The compiler still parses and validates every unused helper. Reuse the
+	// binding walk to keep only functions reachable from at least one stage.
+	// Leave custom headers and block-commented sources intact.
+	if ( reach.size && ! header && ! /\/\*|@(?:must_use|diagnostic)\b/.test( body ) ) {
+
+		const stages = [ ...reach.values() ];
+		let cursor = 0;
+		for ( const [ name, fn ] of functions ) {
+
+			if ( fn.entry || stages.some( used => used.has( name ) ) ) continue;
+			src += body.slice( cursor, fn.start ) + '\n';
+			cursor = fn.end;
+
+		}
+		src += body.slice( cursor );
+
+	} else src += full;
+	return { code: src, bindings: set, group0: g0, modules: mods };
 
 }
 
-// Identifiers reachable from function `entry` through the call graph of the top-level functions.
-export function reachableIdentifiers( code, entry ) {
+function indexFunctions( code ) {
 
 	const fns = new Map();
 	const re = /\bfn\s+([A-Za-z_]\w*)\s*\(/g;
@@ -650,11 +667,19 @@ export function reachableIdentifiers( code, entry ) {
 		}
 
 		// entry points are never called (a local variable named like one must not pull it in)
-		const isEntry = /@(vertex|fragment|compute)[^;{}]*$/.test( code.slice( Math.max( 0, m.index - 80 ), m.index ) );
-		if ( ! isEntry || m[ 1 ] === entry ) fns.set( m[ 1 ], code.slice( m.index, i + 1 ) );
+		const prefix = code.slice( code.lastIndexOf( '}', m.index ) + 1, m.index );
+		const isEntry = /@(vertex|fragment|compute)\b[^;{}]*$/.test( prefix );
+		fns.set( m[ 1 ], { start: m.index, end: i + 1, entry: isEntry } );
 		re.lastIndex = i + 1;
 
 	}
+
+	return fns;
+
+}
+
+// Entry points are never called. A local variable named like one must not pull it in.
+export function reachableIdentifiers( code, entry, fns = indexFunctions( code ) ) {
 
 	const used = new Set();
 	const queue = [ entry ];
@@ -664,7 +689,9 @@ export function reachableIdentifiers( code, entry ) {
 		const f = queue.pop();
 		if ( seen.has( f ) || ! fns.has( f ) ) continue;
 		seen.add( f );
-		for ( const id of fns.get( f ).match( /[A-Za-z_]\w*/g ) || [] ) {
+		const fn = fns.get( f );
+		if ( fn.entry && f !== entry ) continue;
+		for ( const id of code.slice( fn.start, fn.end ).match( /[A-Za-z_]\w*/g ) || [] ) {
 
 			used.add( id );
 			if ( fns.has( id ) && ! seen.has( id ) ) queue.push( id );

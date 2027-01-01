@@ -1,0 +1,169 @@
+{
+  "assets": [
+    {
+      "id": "oil-can",
+      "reimportedMeshes": 33,
+      "triangles": 6520,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ]
+    },
+    {
+      "id": "tackle-box",
+      "reimportedMeshes": 66,
+      "triangles": 8556,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ]
+    },
+    {
+      "id": "rope-coil",
+      "reimportedMeshes": 6,
+      "triangles": 22416,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ]
+    },
+    {
+      "id": "keeper-stool",
+      "reimportedMeshes": 9,
+      "triangles": 1184,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ]
+    },
+    {
+      "id": "service-brush",
+      "reimportedMeshes": 92,
+      "triangles": 2896,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ]
+    },
+    {
+      "id": "watch-slate",
+      "reimportedMeshes": 12,
+      "triangles": 2328,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ]
+    },
+    {
+      "id": "oil-can-atlas",
+      "reimportedMeshes": 1,
+      "triangles": 6520,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ],
+      "occlusionTextureBound": true
+    },
+    {
+      "id": "tackle-box-atlas",
+      "reimportedMeshes": 1,
+      "triangles": 8556,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ],
+      "occlusionTextureBound": true
+    },
+    {
+      "id": "watch-slate-atlas",
+      "reimportedMeshes": 1,
+      "triangles": 2328,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "views": [
+        "Front",
+        "Right",
+        "Back",
+        "Left",
+        "Top",
+        "Three quarter"
+      ],
+      "occlusionTextureBound": true
+    },
+    {
+      "id": "sash-bolt",
+      "reimportedMeshes": 20,
+      "triangles": 21854,
+      "dimensionsMatch": true,
+      "uvLayersPresent": true,
+      "embeddedPBRMaps": true,
+      "geometricNormalBake": true,
+      "views": [
+        "front",
+        "right",
+        "back",
+        "left",
+        "top",
+        "three-quarter"
+      ]
+    }
+  ],
+  "notes": "Exported assets re-imported into isolated scenes. Six views use embedded exported PBR textures. No game replacement or game lighting verification claimed."
+}

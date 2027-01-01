@@ -250,24 +250,30 @@ fn _sunShadow( P: vec3f, N: vec3f, pixel: vec2f, pcss: bool ) -> f32 {
 	let dist = dot( P - frame.cameraPos, - vec3f( frame.view[ 0 ][ 2 ], frame.view[ 1 ][ 2 ], frame.view[ 2 ][ 2 ] ) );
 	let noise = interleavedGradientNoise( pixel + f32( frame.frameIndex % 64u ) * 5.588238 );
 	let pcfNoise = interleavedGradientNoise( pixel );
-	if ( shadowParams.fade < 0.5 ) {
-		let c = shadowCascadeOf( dist );
-		if ( c < 0 ) { return 1.0; }
-		return _sunShadowCascade( P, N, c, noise, pcfNoise, pcss );
+	// Keep one filter call site. Inlining the full blocker search and PCF
+	// twice costs compiler time in every material that receives sunlight.
+	let single = shadowParams.fade < 0.5;
+	var first = 0;
+	var last = i32( shadowParams.count ) - 1;
+	if ( single ) {
+		first = shadowCascadeOf( dist );
+		if ( first < 0 ) { return 1.0; }
+		last = first;
 	}
 	var ret = 1.0;
-	let last = i32( shadowParams.count ) - 1;
-	for ( var i = 0; i <= last; i++ ) {
+	for ( var i = first; i <= last; i++ ) {
 		let b = shadowParams.blend[ i ]; // x, y: cascade range, z / w: blend margin at its near / far seam
 		let center = ( b.x + b.y ) * 0.5;
 		let margin = max( select( b.w, b.z, dist < center ), 1e-5 );
 		let csmX = b.x - margin * 0.5;
 		let csmY = select( b.y + margin * 0.5, b.y, i == last );
-		if ( dist >= csmX && dist <= csmY ) {
+		if ( single || ( dist >= csmX && dist <= csmY ) ) {
+			let visibility = _sunShadowCascade( P, N, i, noise, pcfNoise, pcss );
+			if ( single ) { return visibility; }
 			var ratio = clamp( min( dist - csmX, csmY - dist ) / margin, 0.0, 1.0 );
 			// no fade at the near edge of the first cascade
 			if ( i == 0 && dist <= center ) { ratio = 1.0; }
-			ret -= ( 1.0 - _sunShadowCascade( P, N, i, noise, pcfNoise, pcss ) ) * ratio;
+			ret -= ( 1.0 - visibility ) * ratio;
 		}
 	}
 	return max( ret, 0.0 );

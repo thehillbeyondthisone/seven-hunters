@@ -1,6 +1,7 @@
 import './headless.mjs';
 import assert from 'node:assert/strict';
 import { GPU } from '../src/engine/gpu/GPU.js';
+import { composeShader } from '../src/engine/gpu/Shader.js';
 import { RenderTarget, Texture } from '../src/engine/gpu/Texture.js';
 import { readTexture } from '../src/engine/gpu/Readback.js';
 import { setFrameCamera } from '../src/engine/render/Frame.js';
@@ -14,6 +15,23 @@ GPU.device.pushErrorScope( 'validation' );
 const errors = [];
 GPU.device.addEventListener( 'uncapturederror', ( e ) => errors.push( e.error.message ) );
 const renderer = new MeshRenderer();
+// Both entry points contribute to the shared module. Comments, nested blocks
+// and local names matching an entry point must not confuse the binding walk.
+const trimmed = composeShader( { code: `
+	fn unusedHelper() -> f32 { return 1.; }
+	fn multiply( v: f32 ) -> f32 { if ( v > 1. ) { return v * 2.; } return v; }
+	fn indirect() -> f32 { return multiply( 2. ); }
+	fn tint() -> f32 { return .5; }
+	@vertex fn vs() -> @builtin(position) vec4f {
+		// } fn ignored() { unusedHelper()
+		return vec4f( indirect() );
+	}
+	@fragment fn fs() -> @location(0) vec4f { let vs = tint(); return vec4f( vs ); }
+` } );
+assert.doesNotMatch( trimmed.code, /unusedHelper|ignored/ );
+for ( const name of [ 'vs', 'fs', 'multiply', 'indirect', 'tint' ] ) assert.ok( trimmed.code.includes( 'fn ' + name + '(' ) );
+const checked = await GPU.device.createShaderModule( { code: trimmed.code } ).getCompilationInfo();
+assert.deepEqual( checked.messages.filter( m => m.type === 'error' ), [] );
 new SunShadows(); // Initialize the shared shadow resources referenced by mesh shader modules.
 renderer.syncPipelines = false;
 const scene = new Scene(), geometry = new PlaneGeometry( 0.8, 0.8 );

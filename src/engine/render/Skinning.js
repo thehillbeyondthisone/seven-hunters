@@ -48,27 +48,34 @@ const SKIN_VERTEX = ( J ) => /* wgsl */`
 
 // Default glTF-style PBR surface: base colour (sRGB, alpha), ORM (G roughness, B metalness), tangent-space
 // normal map through a derivative TBN. Extra surface code (e.g. skin / cloth tweaks) runs after it.
-export function skinnedMaterial( { name, joints, jointBuffer, textures = {}, alphaMode = 'OPAQUE', alphaCutoff = 0.5, doubleSided = false, surface = '', uniforms = {}, color = null, opacity = 1, normalScale = 1, roughness = 1, metalness = 1, defines = {}, modules = [] } ) {
+export function skinnedMaterial( { name, joints, jointBuffer, textures = {}, textureFallback = null, alphaMode = 'OPAQUE', alphaCutoff = 0.5, doubleSided = false, surface = '', uniforms = {}, color = null, opacity = 1, normalScale = 1, roughness = 1, metalness = 1, defines = {}, modules = [] } ) {
 
 	const T = {};
-	if ( textures.albedo ) T.chAlbedo = textures.albedo;
-	if ( textures.normal ) T.chNormal = textures.normal;
-	if ( textures.orm ) T.chOrm = textures.orm;
+	if ( textures.albedo || textureFallback ) T.chAlbedo = textures.albedo || textureFallback;
+	if ( textures.normal || textureFallback ) T.chNormal = textures.normal || textureFallback;
+	if ( textures.orm || textureFallback ) T.chOrm = textures.orm || textureFallback;
+	const maps = ( textures.albedo ? 1 : 0 ) | ( textures.orm ? 2 : 0 ) | ( textures.normal ? 4 : 0 );
 	const code = /* wgsl */`
 #if HAS_ALBEDO
-	let ca = textureSample( chAlbedo, smpAnisoRepeat, in.uv );
-	s.albedo *= ca.rgb;
-	s.alpha *= ca.a;
+	if ( ( mat.skinMaps & 1u ) != 0u ) {
+		let ca = textureSample( chAlbedo, smpAnisoRepeat, in.uv );
+		s.albedo *= ca.rgb;
+		s.alpha *= ca.a;
+	}
 #endif
 #if HAS_ORM
-	let orm = textureSample( chOrm, smpAnisoRepeat, in.uv );
-	s.roughness *= orm.g;
-	s.metalness *= orm.b;
+	if ( ( mat.skinMaps & 2u ) != 0u ) {
+		let orm = textureSample( chOrm, smpAnisoRepeat, in.uv );
+		s.roughness *= orm.g;
+		s.metalness *= orm.b;
+	}
 #endif
 #if HAS_NORMAL
-	var nm = textureSample( chNormal, smpAnisoRepeat, in.uv ).xyz * 2.0 - 1.0;
-	nm = normalize( vec3f( nm.xy * ${ Number( normalScale ).toFixed( 6 ) }, nm.z ) );
-	s.normal = perturbNormalByMap( in.P, in.N, in.uv, nm );
+	if ( ( mat.skinMaps & 4u ) != 0u ) {
+		var nm = textureSample( chNormal, smpAnisoRepeat, in.uv ).xyz * 2.0 - 1.0;
+		nm = normalize( vec3f( nm.xy * mat.skinNormalScale, nm.z ) );
+		s.normal = perturbNormalByMap( in.P, in.N, in.uv, nm );
+	}
 #endif
 ${ surface }
 `;
@@ -78,7 +85,9 @@ ${ surface }
 		attributes: { skinIndex: 'vec4u', skinWeight: 'vec4f' },
 		storage: { skinJoints: { storage: jointBuffer, access: 'read' } },
 		textures: T,
-		uniforms,
+		// Match the previous six-decimal shader literal while allowing fabrics
+		// with different normal strengths to share the exact same program.
+		uniforms: { ...uniforms, skinMaps: [ 'u32', maps ], skinNormalScale: [ 'f32', Number( Number( normalScale ).toFixed( 6 ) ) ] },
 		color: color || undefined,
 		opacity,
 		roughness,

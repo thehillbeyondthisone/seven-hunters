@@ -48,6 +48,18 @@ if ( app.isMobile ) {
 const ui = new UI();
 window.__ui = ui;
 
+// Seven Hunters opens on the keeper's log book: its main menu, settings, controls and pause. The other
+// places (Tidewater, the explorations, VR, the benchmark) keep the plain start screen and panel.
+const hasBook = app.setting.key === 'flannan' && ! app.isVRPreview && ! app.isWeatherPreview && ! [ 'bench', 'nostory', 'vr' ].some( ( k ) => app.qs.has( k ) );
+if ( ! hasBook ) document.documentElement.classList.remove( 'is-chart' ); // (a headset can turn the address into the VR one)
+const GameBook = hasBook && ( await import( './ui/logbook/GameBook.js' ).catch( ( error ) => {
+
+	ui.setLoadingError( 'The menu could not be loaded. Please reload the page to try again.' );
+	throw error;
+
+} ) ).GameBook;
+const bookView = GameBook && GameBook.open( app );
+
 if ( app.qs.has( 'unpackingPreview' ) ) {
 	document.querySelector( '.loader-kicker.sh-only' ).textContent = 'Eilean Mòr · Unpacking';
 	document.querySelector( '.loader-tagline.sh-only' ).textContent = 'The light is burning. Your own things can come out of the bag.';
@@ -134,6 +146,8 @@ app.init( ( p, text, until ) => ui.setLoading( p, text, until ) ).then( async ()
 		ui.startEl.querySelector( '.tw-start-title' ).textContent = 'KEEPER’S PLAYGROUND';
 		ui.startEl.querySelector( '.tw-start-cta span:last-child' ).textContent = 'Unpack the questionable equipment';
 	}
+	// (before the story, which keeps the field of view it finds)
+	if ( bookView ) app.book = ui.book = new GameBook( app, bookView );
 	if ( ! app.isVRPreview && ! app.qs.has( 'bench' ) ) app.devMenu = new ( await import( './dev/DebugMenu.js' ) ).DebugMenu( app );
 	// the first night on Eilean Mòr (the demo): not in the benchmark or the review shots, nor with ?nostory
 	const story = app.flannan && ! app.qs.has( 'bench' ) && ! app.qs.has( 'nostory' );
@@ -145,6 +159,12 @@ app.init( ( p, text, until ) => ui.setLoading( p, text, until ) ).then( async ()
 
 	}
 	ui.setLoading( 1, 'Ready' );
+	if ( bookView ) {
+
+		await bookView.ready;
+		bookView.curtain();
+
+	}
 	await ui.hideLoader();
 	app.startSceneWarmup();
 	if ( app.qs.has( 'vr' ) && ! app.qs.has( 'bench' ) ) {
@@ -157,6 +177,12 @@ app.init( ( p, text, until ) => ui.setLoading( p, text, until ) ).then( async ()
 	}
 	if ( app.isMobile ) app.mobile = new ( await import( './mobile/MobileControls.js' ) ).MobileControls( app );
 	if ( app.isWeatherPreview && ! app.qs.has( 'bench' ) ) app.weatherPreview = new ( await import( './weather/WeatherPreview.js' ) ).WeatherPreview( app );
+	if ( app.book ) {
+
+		app.book.title();
+		return;
+
+	}
 	// frame-time benchmark and reference shots (see core/Bench.js): it drives the frames itself
 	if ( app.qs.has( 'bench' ) ) ( await import( './core/Bench.js' ) ).startBench( app );
 	else {
